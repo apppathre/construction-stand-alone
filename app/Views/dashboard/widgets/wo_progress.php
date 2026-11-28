@@ -1,16 +1,28 @@
 <?php $rows = $payload ?? []; ?>
 <div class="card-panel dash-widget" style="grid-column:span <?= (int) ($widget['dash_width'] ?? 6) ?>">
-    <div class="toolbar"><strong><i class="bi <?= esc($widget['icon'] ?? 'bi-bar-chart-steps') ?>"></i> <?= esc($widget['label'] ?? 'Work orders') ?></strong>
-        <span style="flex:1"></span><a class="btn btn-ghost" href="<?= site_url('workProgress') ?>">Log progress</a></div>
-    <?php if ($rows === []): ?><p class="muted">No open work orders.</p><?php endif; ?>
-    <?php foreach ($rows as $w): ?>
-        <div style="margin:.6rem 0">
-            <div style="display:flex;justify-content:space-between;gap:.5rem">
-                <span><strong><?= esc($w['wo_number']) ?></strong> · <?= esc($w['contractor_name']) ?>
-                    <span class="muted">(<?= esc($w['project_name']) ?>)</span></span>
-                <span><?= round((float) $w['progress'], 1) ?>%</span>
+    <div class="dash-panel__head">
+        <span class="dash-panel__ico" aria-hidden="true"><i class="bi <?= esc($widget['icon'] ?? 'bi-bar-chart-steps') ?>"></i></span>
+        <h3 class="dash-panel__title"><?= esc($widget['label'] ?? 'Work orders') ?></h3>
+        <a class="btn btn-ghost dash-panel__action" href="<?= site_url('workProgress') ?>"><i class="bi bi-clipboard-data"></i> Log</a>
+    </div>
+    <div class="dash-panel__body">
+        <?php if ($rows === []): ?>
+            <div class="dash-panel__empty"><i class="bi bi-hammer"></i><span>No open work orders.</span></div>
+        <?php endif; ?>
+        <?php foreach ($rows as $w):
+            $pct = max(0, min(100, (float) ($w['progress'] ?? 0)));
+            ?>
+            <div class="dash-proj-row">
+                <div class="dash-proj-row__top">
+                    <span>
+                        <strong><?= esc($w['wo_number']) ?></strong>
+                        · <?= esc($w['contractor_name']) ?>
+                        <span class="muted">(<?= esc($w['project_name']) ?>)</span>
+                    </span>
+                    <span><?= round((float) $w['progress'], 1) ?>%</span>
+                </div>
+                <div class="progress"><span style="width:<?= $pct ?>%"></span></div>
             </div>
-            <div class="progress"><span style="width:<?= max(0, min(100, (float) $w['progress'])) ?>%"></span></div>
-        </div>
-    <?php endforeach; ?>
+        <?php endforeach; ?>
+    </div>
 </div>

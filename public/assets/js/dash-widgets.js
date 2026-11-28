@@ -1,7 +1,14 @@
 /**
- * Lazy KPI refresh for dashboard widgets (IntersectionObserver + apiGet).
+ * Dashboard: stagger reveal + lazy KPI refresh.
  */
 (function () {
+  var grid = document.getElementById('dashGrid');
+  if (grid) {
+    grid.querySelectorAll('.dash-widget').forEach(function (el, i) {
+      el.style.setProperty('--dash-delay', Math.min(i, 14) * 45 + 'ms');
+    });
+  }
+
   if (!window.IntersectionObserver || typeof apiGet !== 'function') {
     return;
   }

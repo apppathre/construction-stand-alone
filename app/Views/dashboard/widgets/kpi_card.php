@@ -6,13 +6,24 @@ $value = (string) ($widget['value'] ?? '');
 $hint  = (string) ($widget['hint'] ?? '');
 $url   = (string) ($widget['url'] ?? '#');
 $lazy  = ! empty($widget['lazy']);
+$width = (int) ($widget['dash_width'] ?? 3);
+$tone  = match (true) {
+    str_contains($code, 'low_stock') || str_contains($code, 'pending') => 'kpi--warn',
+    str_contains($code, 'labor') || str_contains($code, 'today')       => 'kpi--labor',
+    str_contains($code, 'project') || str_contains($code, 'active')     => 'kpi--project',
+    str_contains($code, 'stock') || str_contains($code, 'transit') || str_contains($code, 'pos') => 'kpi--ok',
+    default => '',
+};
 ?>
-<a class="kpi dash-widget<?= $lazy ? ' is-lazy' : '' ?>"
+<a class="kpi dash-widget <?= esc($tone, 'attr') ?><?= $lazy ? ' is-lazy' : '' ?>"
    href="<?= esc($url) ?>"
    data-widget-code="<?= esc($code, 'attr') ?>"
    data-endpoint="<?= esc((string) ($widget['data_endpoint'] ?? ''), 'attr') ?>"
-   style="text-decoration:none;color:inherit;display:block;grid-column:span <?= (int) ($widget['dash_width'] ?? 3) ?>">
-    <div class="kpi__label"><i class="bi <?= esc($icon) ?>"></i> <?= esc($label) ?></div>
+   style="grid-column:span <?= $width ?>">
+    <div class="kpi__head">
+        <p class="kpi__label"><?= esc($label) ?></p>
+        <span class="kpi__ico" aria-hidden="true"><i class="bi <?= esc($icon) ?>"></i></span>
+    </div>
     <div class="kpi__value" data-kpi-value><?= $lazy ? '…' : esc($value) ?></div>
-    <div class="muted" style="font-size:.78rem;margin-top:.15rem" data-kpi-hint><?= esc($hint) ?></div>
+    <div class="kpi__hint" data-kpi-hint><?= esc($hint) ?></div>
 </a>

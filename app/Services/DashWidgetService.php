@@ -138,38 +138,16 @@ class DashWidgetService
         }
         $widgets = $this->db->table('dash_widget')->where('is_active', 1)->orderBy('sort', 'ASC')->get()->getResultArray();
         $now     = date('Y-m-d H:i:s');
-        foreach (['ADMIN', 'APPROVER'] as $roleCode) {
-            $count = (int) $this->db->table('dash_widget_role')->where('role_code', $roleCode)->countAllResults();
-            if ($count > 0) {
-                continue;
-            }
-            foreach ($widgets as $i => $w) {
-                $this->db->table('dash_widget_role')->insert([
-                    'role_code'     => $roleCode,
-                    'widget_id'     => (int) $w['id'],
-                    'is_enabled'    => 1,
-                    'default_order' => (int) ($w['sort'] ?? (($i + 1) * 10)),
-                    'default_width' => $this->width($w['default_width'] ?? 4),
-                    'updated_at'    => $now,
-                ]);
-            }
-        }
-        // Other job roles: KPI widgets only.
-        $kpiCodes = ['kpi_pending_pos', 'kpi_in_transit', 'kpi_stock_movements', 'kpi_open_wos', 'kpi_labor_due'];
         foreach (array_keys(RoleAclService::ROLES) as $roleCode) {
-            if (in_array($roleCode, ['ADMIN', 'APPROVER'], true)) {
-                continue;
-            }
             $count = (int) $this->db->table('dash_widget_role')->where('role_code', $roleCode)->countAllResults();
             if ($count > 0) {
                 continue;
             }
             foreach ($widgets as $i => $w) {
-                $enabled = in_array((string) $w['code'], $kpiCodes, true) ? 1 : 0;
                 $this->db->table('dash_widget_role')->insert([
                     'role_code'     => $roleCode,
                     'widget_id'     => (int) $w['id'],
-                    'is_enabled'    => $enabled,
+                    'is_enabled'    => $this->roleDefaultEnabled($roleCode, (string) $w['code']) ? 1 : 0,
                     'default_order' => (int) ($w['sort'] ?? (($i + 1) * 10)),
                     'default_width' => $this->width($w['default_width'] ?? 4),
                     'updated_at'    => $now,
@@ -187,13 +165,11 @@ class DashWidgetService
         if ($widgets === []) {
             return;
         }
-        $roleCodes = [];
+        $roleCodes = array_keys(RoleAclService::ROLES);
         foreach ($this->db->table('dash_widget_role')->select('role_code')->distinct()->get()->getResultArray() as $r) {
-            $roleCodes[] = (string) $r['role_code'];
-        }
-        foreach (['ADMIN', 'APPROVER'] as $adminRole) {
-            if (! in_array($adminRole, $roleCodes, true)) {
-                $roleCodes[] = $adminRole;
+            $code = (string) $r['role_code'];
+            if ($code !== '' && ! in_array($code, $roleCodes, true)) {
+                $roleCodes[] = $code;
             }
         }
         $now = date('Y-m-d H:i:s');
@@ -205,7 +181,6 @@ class DashWidgetService
             foreach ($this->db->table('dash_widget_role')->where('role_code', $roleCode)->get()->getResultArray() as $row) {
                 $have[(int) $row['widget_id']] = true;
             }
-            $isAdmin = in_array($roleCode, ['ADMIN', 'APPROVER'], true);
             foreach ($widgets as $w) {
                 $wid = (int) $w['id'];
                 if (isset($have[$wid])) {
@@ -214,13 +189,45 @@ class DashWidgetService
                 $this->db->table('dash_widget_role')->ignore(true)->insert([
                     'role_code'     => $roleCode,
                     'widget_id'     => $wid,
-                    'is_enabled'    => $isAdmin ? 1 : 0,
+                    'is_enabled'    => $this->roleDefaultEnabled($roleCode, (string) $w['code']) ? 1 : 0,
                     'default_order' => (int) ($w['sort'] ?? 100),
                     'default_width' => $this->width($w['default_width'] ?? 12),
                     'updated_at'    => $now,
                 ]);
             }
         }
+    }
+
+    /** First-time enable map: only used when inserting a new role↔widget row. */
+    public function roleDefaultEnabled(string $roleCode, string $code): bool
+    {
+        $role = strtoupper(trim($roleCode));
+        if (in_array($role, ['ADMIN', 'APPROVER'], true)) {
+            return true;
+        }
+        if ($role === 'CONTRACTOR') {
+            return false;
+        }
+
+        $inventory = [
+            'kpi_pending_pos', 'kpi_in_transit', 'kpi_low_stock', 'kpi_stock_movements',
+            'list_inventory_pipeline', 'list_low_stock', 'list_recent_pos', 'list_recent_moves',
+        ];
+        $siteEng = [
+            'kpi_open_wos', 'kpi_labor_pending', 'kpi_labor_today', 'kpi_active_projects',
+            'list_labor_queue', 'list_project_pipeline', 'list_running_projects', 'list_wo_progress',
+        ];
+        $accountant = [
+            'kpi_labor_due', 'kpi_labor_pending', 'kpi_open_wos', 'kpi_active_projects',
+            'list_labor_queue', 'list_project_pipeline', 'list_wo_progress',
+        ];
+
+        return match ($role) {
+            'STOREKEEPER'   => in_array($code, $inventory, true),
+            'SITE_ENGINEER' => in_array($code, $siteEng, true),
+            'ACCOUNTANT'    => in_array($code, $accountant, true),
+            default         => false,
+        };
     }
 
     /** @return list<array{id:string,name:string}> */
@@ -458,6 +465,11 @@ class DashWidgetService
                 'hint'  => 'dispatched, not received',
                 'url'   => site_url('stockTransfer?status=IN_TRANSIT'),
             ],
+            'kpi_low_stock' => [
+                'value' => (string) count($this->lowStockRows(0)),
+                'hint'  => 'below reorder level',
+                'url'   => site_url('stockLedger'),
+            ],
             'kpi_stock_movements' => [
                 'value' => (string) (int) $db->table('stock_movements')->countAllResults(),
                 'hint'  => ((int) $db->table('stock_movements')->where('created_at >=', date('Y-m-d H:i:s', strtotime('-7 days')))->countAllResults()) . ' in the last 7 days',
@@ -477,6 +489,16 @@ class DashWidgetService
                     'url'   => site_url('contractorPayments'),
                 ];
             })(),
+            'kpi_labor_pending' => [
+                'value' => (string) $this->laborPendingCount(),
+                'hint'  => 'submitted khata + muster',
+                'url'   => site_url('laborKhata'),
+            ],
+            'kpi_labor_today' => [
+                'value' => (string) $this->laborTodayCount(),
+                'hint'  => 'attendance today',
+                'url'   => site_url('labourMuster'),
+            ],
             'kpi_active_projects' => [
                 'value' => (string) (int) $db->table('projects')->where('status', 'ACTIVE')->countAllResults(),
                 'hint'  => 'ACTIVE status',
@@ -518,8 +540,270 @@ class DashWidgetService
 
             return $wos;
         }
+        if ($code === 'list_inventory_pipeline') {
+            return $this->inventoryPipeline();
+        }
+        if ($code === 'list_low_stock') {
+            return $this->lowStockRows(8);
+        }
+        if ($code === 'list_labor_queue') {
+            return $this->laborQueueRows(8);
+        }
+        if ($code === 'list_project_pipeline') {
+            return $this->projectPipeline();
+        }
+        if ($code === 'list_running_projects') {
+            return $this->runningProjects(8);
+        }
 
         return [];
+    }
+
+    /**
+     * Item+unit buckets where total on-hand &lt; reorder_level (reorder &gt; 0).
+     *
+     * @return list<array{item_id:int,name:string,sku:string,unit_code:string,on_hand:float,reorder_level:float}>
+     */
+    private function lowStockRows(int $limit = 8): array
+    {
+        if (! $this->db->tableExists('stock_movements') || ! $this->db->tableExists('items')) {
+            return [];
+        }
+        $b = $this->db->table('stock_movements sm')
+            ->select('sm.item_id, sm.unit_code, SUM(sm.qty_change) AS qty, i.name, i.sku, i.reorder_level')
+            ->join('items i', 'i.id = sm.item_id', 'inner')
+            ->where('i.reorder_level >', 0);
+        if ($this->db->fieldExists('status', 'stock_movements')) {
+            $b->groupStart()
+                ->where('sm.status', \Config\Books::LOG_ACTIVE)
+                ->orWhere('sm.status', null)
+                ->orWhere('sm.status', '')
+                ->groupEnd();
+        }
+        $rows = $b->groupBy('sm.item_id, sm.unit_code, i.name, i.sku, i.reorder_level')->get()->getResultArray();
+        $out  = [];
+        foreach ($rows as $r) {
+            $onHand  = round((float) ($r['qty'] ?? 0), 3);
+            $reorder = (float) ($r['reorder_level'] ?? 0);
+            if ($reorder <= 0 || $onHand >= $reorder) {
+                continue;
+            }
+            $out[] = [
+                'item_id'       => (int) $r['item_id'],
+                'name'          => (string) $r['name'],
+                'sku'           => (string) ($r['sku'] ?? ''),
+                'unit_code'     => (string) $r['unit_code'],
+                'on_hand'       => $onHand,
+                'reorder_level' => $reorder,
+            ];
+        }
+        usort($out, static fn ($a, $b) => ($a['on_hand'] / max(0.001, $a['reorder_level'])) <=> ($b['on_hand'] / max(0.001, $b['reorder_level'])));
+        if ($limit > 0) {
+            $out = array_slice($out, 0, $limit);
+        }
+
+        return $out;
+    }
+
+    /** @return list<array{label:string,count:int,url:string}> */
+    private function inventoryPipeline(): array
+    {
+        $weekStart = date('Y-m-d 00:00:00', strtotime('monday this week'));
+        $openPos   = $this->db->tableExists('purchase_orders')
+            ? (int) $this->db->table('purchase_orders')->whereIn('status', ['DRAFT', 'SUBMITTED', 'APPROVED', 'PARTIAL'])->countAllResults()
+            : 0;
+        $transit = $this->db->tableExists('stock_transfers')
+            ? (int) $this->db->table('stock_transfers')->where('status', 'IN_TRANSIT')->countAllResults()
+            : 0;
+        $issues  = 0;
+        $returns = 0;
+        if ($this->db->tableExists('stock_movements')) {
+            $ib = $this->db->table('stock_movements')->where('movement_type', StockMovementService::ISSUE_OUT)->where('created_at >=', $weekStart);
+            $rb = $this->db->table('stock_movements')->whereIn('movement_type', [StockMovementService::RETURN_IN, StockMovementService::RETURN_OUT])->where('created_at >=', $weekStart);
+            if ($this->db->fieldExists('status', 'stock_movements')) {
+                foreach ([$ib, $rb] as $q) {
+                    $q->groupStart()
+                        ->where('status', \Config\Books::LOG_ACTIVE)
+                        ->orWhere('status', null)
+                        ->orWhere('status', '')
+                        ->groupEnd();
+                }
+            }
+            $issues  = (int) $ib->countAllResults();
+            $returns = (int) $rb->countAllResults();
+        }
+
+        return [
+            ['label' => 'Open POs', 'count' => $openPos, 'url' => site_url('purchaseOrder')],
+            ['label' => 'In-transit transfers', 'count' => $transit, 'url' => site_url('stockTransfer?status=IN_TRANSIT')],
+            ['label' => 'Issues this week', 'count' => $issues, 'url' => site_url('materialIssue')],
+            ['label' => 'Returns this week', 'count' => $returns, 'url' => site_url('materialReturn')],
+        ];
+    }
+
+    private function laborPendingCount(): int
+    {
+        $n = 0;
+        if ($this->db->tableExists('work_progress_logs') && $this->db->fieldExists('approval_status', 'work_progress_logs')) {
+            $n += (int) $this->db->table('work_progress_logs')->where('approval_status', 'SUBMITTED')->countAllResults();
+        }
+        if ($this->db->tableExists('labour_attendance') && $this->db->fieldExists('approval_status', 'labour_attendance')) {
+            $n += (int) $this->db->table('labour_attendance')->where('approval_status', 'SUBMITTED')->countAllResults();
+        }
+
+        return $n;
+    }
+
+    private function laborTodayCount(): int
+    {
+        if (! $this->db->tableExists('labour_attendance')) {
+            return 0;
+        }
+        $b = $this->db->table('labour_attendance')->where('attend_date', date('Y-m-d'));
+        if ($this->db->fieldExists('present', 'labour_attendance')) {
+            $b->whereIn('present', ['Y', '1', 'P', 'PRESENT']);
+        }
+
+        return (int) $b->countAllResults();
+    }
+
+    /**
+     * @return list<array{kind:string,who:string,project:string,period:string,when:string,url:string}>
+     */
+    private function laborQueueRows(int $limit = 8): array
+    {
+        $rows = [];
+        if ($this->db->tableExists('work_progress_logs') && $this->db->fieldExists('approval_status', 'work_progress_logs')) {
+            $b = $this->db->table('work_progress_logs l')
+                ->select('l.id, l.log_date, l.period_key, l.created_at, c.name AS contractor_name, p.name AS project_name')
+                ->join('contractors c', 'c.id = l.contractor_id', 'left')
+                ->join('projects p', 'p.id = l.project_id', 'left')
+                ->where('l.approval_status', 'SUBMITTED')
+                ->orderBy('l.id', 'desc')
+                ->limit($limit);
+            foreach ($b->get()->getResultArray() as $r) {
+                $rows[] = [
+                    'kind'    => 'Khata',
+                    'who'     => (string) ($r['contractor_name'] ?: 'Contractor'),
+                    'project' => (string) ($r['project_name'] ?: '—'),
+                    'period'  => (string) ($r['period_key'] ?: $r['log_date'] ?: ''),
+                    'when'    => (string) ($r['created_at'] ?: $r['log_date'] ?: ''),
+                    'url'     => site_url('laborKhata'),
+                    '_sort'   => (string) ($r['created_at'] ?: $r['log_date'] ?: ''),
+                ];
+            }
+        }
+        if ($this->db->tableExists('labour_attendance') && $this->db->fieldExists('approval_status', 'labour_attendance')) {
+            $b = $this->db->table('labour_attendance a')
+                ->select('a.id, a.attend_date, a.period_key, a.created_at, lb.name AS labourer_name, p.name AS project_name')
+                ->join('labourers lb', 'lb.id = a.labourer_id', 'left')
+                ->join('projects p', 'p.id = a.project_id', 'left')
+                ->where('a.approval_status', 'SUBMITTED')
+                ->orderBy('a.id', 'desc')
+                ->limit($limit);
+            foreach ($b->get()->getResultArray() as $r) {
+                $rows[] = [
+                    'kind'    => 'Muster',
+                    'who'     => (string) ($r['labourer_name'] ?: 'Labourer'),
+                    'project' => (string) ($r['project_name'] ?: '—'),
+                    'period'  => (string) ($r['period_key'] ?: $r['attend_date'] ?: ''),
+                    'when'    => (string) ($r['created_at'] ?: $r['attend_date'] ?: ''),
+                    'url'     => site_url('labourMuster'),
+                    '_sort'   => (string) ($r['created_at'] ?: $r['attend_date'] ?: ''),
+                ];
+            }
+        }
+        usort($rows, static fn ($a, $b) => strcmp((string) $b['_sort'], (string) $a['_sort']));
+        $rows = array_slice($rows, 0, $limit);
+        foreach ($rows as &$r) {
+            unset($r['_sort']);
+        }
+        unset($r);
+
+        return $rows;
+    }
+
+    /** @return list<array{label:string,status:string,count:int,url:string}> */
+    private function projectPipeline(): array
+    {
+        $statuses = [
+            'PLANNING'  => 'Planning',
+            'ACTIVE'    => 'Active',
+            'ON_HOLD'   => 'On hold',
+            'COMPLETED' => 'Completed',
+        ];
+        $out = [];
+        if (! $this->db->tableExists('projects')) {
+            foreach ($statuses as $code => $label) {
+                $out[] = ['label' => $label, 'status' => $code, 'count' => 0, 'url' => site_url('projects')];
+            }
+
+            return $out;
+        }
+        foreach ($statuses as $code => $label) {
+            $out[] = [
+                'label'  => $label,
+                'status' => $code,
+                'count'  => (int) $this->db->table('projects')->where('status', $code)->countAllResults(),
+                'url'    => site_url('projects?status=' . $code),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @return list<array{id:int,name:string,code:string,status:string,open_wos:int,progress:float}>
+     */
+    private function runningProjects(int $limit = 8): array
+    {
+        if (! $this->db->tableExists('projects')) {
+            return [];
+        }
+        $projects = $this->db->table('projects')
+            ->select('id, name, code, status')
+            ->whereIn('status', ['ACTIVE', 'ON_HOLD'])
+            ->orderBy('status', 'asc')
+            ->orderBy('id', 'desc')
+            ->limit($limit)
+            ->get()
+            ->getResultArray();
+        if ($projects === []) {
+            return [];
+        }
+        $out = [];
+        foreach ($projects as $p) {
+            $pid     = (int) $p['id'];
+            $openWos = 0;
+            $avg     = 0.0;
+            if ($this->db->tableExists('contractor_work_orders')) {
+                $wos = $this->db->table('contractor_work_orders')
+                    ->select('id')
+                    ->where('project_id', $pid)
+                    ->whereIn('status', ['OPEN', 'IN_PROGRESS'])
+                    ->get()
+                    ->getResultArray();
+                $openWos = count($wos);
+                if ($openWos > 0) {
+                    $map = (new WorkProgressService($this->db))->progressMap(array_map(static fn ($w) => (int) $w['id'], $wos));
+                    $sum = 0.0;
+                    foreach ($map as $pct) {
+                        $sum += (float) $pct;
+                    }
+                    $avg = $openWos > 0 ? round($sum / $openWos, 1) : 0.0;
+                }
+            }
+            $out[] = [
+                'id'       => $pid,
+                'name'     => (string) $p['name'],
+                'code'     => (string) ($p['code'] ?? ''),
+                'status'   => (string) $p['status'],
+                'open_wos' => $openWos,
+                'progress' => $avg,
+            ];
+        }
+
+        return $out;
     }
 
     private function width(mixed $v): int

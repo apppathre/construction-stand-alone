@@ -1,0 +1,471 @@
+/* Construction ERP dashboard — navy/gold theme, desktop + mobile */
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: .9rem;
+  align-items: start;
+}
+
+.dash-empty {
+  padding: 2rem 1.25rem;
+  border: 1px dashed color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: var(--radius, 12px);
+  text-align: center;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+    var(--surface-card, #fff);
+}
+
+.dash-empty__ico {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto .85rem;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  font-size: 1.45rem;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, #fff);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+}
+
+.dash-customize {
+  margin-top: .95rem;
+  font-size: .85rem;
+}
+
+.dash-customize a {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  color: var(--muted);
+  text-decoration: none;
+  padding: .35rem .55rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  transition: color .18s ease, border-color .18s ease, background .18s ease;
+}
+
+.dash-customize a:hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: color-mix(in srgb, var(--accent) 8%, #fff);
+}
+
+/* —— Enter animation (respect reduced motion) —— */
+.dash-widget {
+  --dash-delay: 0ms;
+  opacity: 0;
+  transform: translateY(10px);
+  animation: dashRise .42s cubic-bezier(.22, 1, .36, 1) forwards;
+  animation-delay: var(--dash-delay);
+}
+
+@keyframes dashRise {
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-widget {
+    opacity: 1;
+    transform: none;
+    animation: none;
+  }
+}
+
+/* —— KPI cards —— */
+a.kpi.dash-widget,
+.kpi.dash-widget {
+  position: relative;
+  overflow: hidden;
+  text-decoration: none;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+  min-height: 108px;
+  padding: 1rem 1.05rem 1rem 1rem;
+  border-radius: var(--radius, 12px);
+  border: 1px solid var(--line);
+  background:
+    linear-gradient(145deg, #fff 0%, color-mix(in srgb, var(--accent) 5%, #fff) 100%);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, .045);
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+
+a.kpi.dash-widget:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  box-shadow: 0 12px 28px rgba(15, 23, 42, .08);
+}
+
+a.kpi.dash-widget:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.kpi.dash-widget::after {
+  content: "";
+  position: absolute;
+  right: -18px;
+  top: -18px;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  pointer-events: none;
+}
+
+.kpi__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .65rem;
+}
+
+.kpi__ico {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  font-size: 1.05rem;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, #fff);
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65);
+}
+
+.kpi__label {
+  font-size: .72rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.kpi__value {
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 1.55rem;
+  font-weight: 700;
+  margin: .15rem 0 0;
+  letter-spacing: -.02em;
+  color: var(--ink);
+  line-height: 1.15;
+}
+
+.kpi__hint {
+  font-size: .78rem;
+  color: var(--muted);
+  margin-top: auto;
+}
+
+.kpi--warn .kpi__ico {
+  color: #b45309;
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+
+.kpi--warn .kpi__value { color: #b45309; }
+
+.kpi--ok .kpi__ico {
+  color: var(--success);
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.kpi--labor .kpi__ico {
+  color: #1e40af;
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.kpi--project .kpi__ico {
+  color: #0f172a;
+  background: color-mix(in srgb, #0f172a 8%, #fff);
+  border-color: #cbd5e1;
+}
+
+/* —— Panel widgets —— */
+.card-panel.dash-widget {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surface-card, #fff);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .04);
+  transition: box-shadow .2s ease, border-color .2s ease;
+}
+
+.card-panel.dash-widget:hover {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+  box-shadow: 0 12px 28px rgba(15, 23, 42, .07);
+}
+
+.dash-panel__head {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  padding: .85rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 6%, #fff) 0%, #fff 100%);
+}
+
+.dash-panel__ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, #fff);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
+  font-size: .95rem;
+}
+
+.dash-panel__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: .95rem;
+  font-weight: 700;
+  font-family: var(--font-display, Georgia, serif);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dash-panel__action.btn {
+  min-height: 34px;
+  padding: .3rem .7rem;
+  font-size: .8rem;
+  border-radius: 999px;
+}
+
+.dash-panel__body {
+  padding: .85rem 1rem 1rem;
+}
+
+.dash-panel__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .45rem;
+  padding: 1.1rem .5rem;
+  text-align: center;
+  color: var(--muted);
+  font-size: .88rem;
+}
+
+.dash-panel__empty i {
+  font-size: 1.5rem;
+  color: color-mix(in srgb, var(--accent) 70%, var(--muted));
+  opacity: .85;
+}
+
+/* —— Pipeline / progress rows —— */
+.dash-pipe-row,
+.dash-proj-row {
+  margin: .65rem 0;
+}
+
+.dash-pipe-row:first-child,
+.dash-proj-row:first-child { margin-top: .15rem; }
+
+.dash-pipe-row__top,
+.dash-proj-row__top {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  align-items: baseline;
+  margin-bottom: .3rem;
+  font-size: .9rem;
+}
+
+.dash-pipe-row__top a,
+.dash-proj-row__top a {
+  color: inherit;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.dash-pipe-row__top a:hover,
+.dash-proj-row__top a:hover { color: var(--accent); }
+
+.dash-widget .progress {
+  height: 8px;
+  background: color-mix(in srgb, var(--navy, #1e293b) 6%, #e2e8f0);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.dash-widget .progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--gold-soft, #f59e0b), var(--accent, #d97706));
+  transform-origin: left center;
+  animation: dashBarGrow .55s ease forwards;
+  animation-delay: calc(var(--dash-delay) + 120ms);
+}
+
+@keyframes dashBarGrow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-widget .progress > span { animation: none; }
+}
+
+/* —— Labor feed —— */
+.dash-feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dash-feed li {
+  display: grid;
+  gap: .25rem;
+  padding: .7rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dash-feed li:first-child { padding-top: .15rem; }
+.dash-feed li:last-child { border-bottom: 0; padding-bottom: 0; }
+
+.dash-feed__main {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  align-items: center;
+  font-size: .9rem;
+}
+
+.dash-feed__meta {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  font-size: .78rem;
+  color: var(--muted);
+}
+
+.dash-feed__meta a {
+  color: var(--accent);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.dash-feed .badge {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.dash-feed .badge--muster {
+  background: #eff6ff;
+  color: #1e40af;
+  border-color: #bfdbfe;
+}
+
+.dash-proj-row .badge {
+  margin-left: .35rem;
+  vertical-align: middle;
+  background: color-mix(in srgb, var(--accent) 14%, #fff);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+}
+
+.dash-proj-row .badge--hold {
+  background: #fff7ed;
+  color: #9a3412;
+  border-color: #fed7aa;
+}
+
+/* —— Tables inside panels —— */
+.dash-widget .table-wrap { margin: 0 -.15rem; }
+.dash-widget table.data { font-size: .86rem; }
+.dash-widget table.data th {
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 1;
+}
+
+.dash-low .qty-low { color: var(--danger); font-weight: 700; }
+
+/* —— Mobile / tablet —— */
+@media (max-width: 900px) {
+  .dash-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .75rem;
+  }
+
+  .dash-grid .dash-widget.kpi {
+    grid-column: span 1 !important;
+  }
+
+  .dash-grid .card-panel.dash-widget {
+    grid-column: 1 / -1 !important;
+  }
+
+  a.kpi.dash-widget,
+  .kpi.dash-widget {
+    min-height: 96px;
+    padding: .85rem;
+  }
+
+  .kpi__value { font-size: 1.35rem; }
+  .kpi__ico { width: 36px; height: 36px; font-size: .95rem; }
+}
+
+@media (max-width: 520px) {
+  .dash-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dash-grid .dash-widget.kpi,
+  .dash-grid .card-panel.dash-widget {
+    grid-column: 1 / -1 !important;
+  }
+
+  .dash-panel__head {
+    flex-wrap: wrap;
+  }
+
+  .dash-panel__action.btn {
+    width: 100%;
+  }
+
+  .dash-feed__meta {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* Dark mode parity */
+html.dark-only .kpi.dash-widget,
+body.dark-only .kpi.dash-widget,
+html.dark-only .card-panel.dash-widget,
+body.dark-only .card-panel.dash-widget {
+  background: #1e293b;
+  border-color: rgba(255, 255, 255, .08);
+}
+
+html.dark-only .dash-panel__head,
+body.dark-only .dash-panel__head {
+  background: linear-gradient(180deg, rgba(217, 119, 6, .12), #1e293b);
+}
+
+html.dark-only .kpi__value,
+body.dark-only .kpi__value,
+html.dark-only .dash-panel__title,
+body.dark-only .dash-panel__title {
+  color: #f8fafc;
+}

@@ -1,11 +1,7 @@
 <?= $this->extend('layouts/portal') ?>
 
 <?= $this->section('head') ?>
-<style>
-.dash-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:.85rem;align-items:start}
-@media(max-width:900px){.dash-grid{grid-template-columns:1fr}.dash-grid .dash-widget,.dash-grid .kpi{grid-column:1 / -1 !important}}
-.dash-empty{padding:1.5rem;border:1px dashed var(--line,#e7ebf3);border-radius:.7rem;text-align:center}
-</style>
+<link rel="stylesheet" href="<?= base_url('assets/css/dash-board.css') ?>?v=<?= @filemtime(FCPATH . 'assets/css/dash-board.css') ?>">
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
@@ -14,6 +10,7 @@ $widgets = $widgets ?? [];
 if ($widgets === []):
 ?>
 <div class="dash-empty">
+    <div class="dash-empty__ico" aria-hidden="true"><i class="bi bi-grid-1x2"></i></div>
     <p class="muted">No dashboard widgets are enabled for your role.</p>
     <p><a href="<?= site_url('myDashboardLayout') ?>">Customize layout</a>
         · Ask an admin to assign widgets under <a href="<?= site_url('widgets') ?>">Dashboard widgets</a>.</p>
@@ -31,7 +28,7 @@ if ($widgets === []):
     ]);
 endforeach; ?>
 </div>
-<p class="muted" style="margin-top:.85rem;font-size:.85rem">
+<p class="muted dash-customize">
     <a href="<?= site_url('myDashboardLayout') ?>"><i class="bi bi-grid-1x2"></i> Customize my dashboard</a>
 </p>
 <?php endif; ?>
