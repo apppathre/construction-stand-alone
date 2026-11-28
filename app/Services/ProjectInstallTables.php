@@ -124,7 +124,15 @@ class ProjectInstallTables
     public function coreReady(): bool
     {
         try {
-            return $this->db->tableExists('users');
+            if (! $this->db->tableExists('users')) {
+                return false;
+            }
+
+            // Table alone is not enough — hosting installs often create `users` with zero rows.
+            return $this->db->table('users')
+                ->where('role', 'ADMIN')
+                ->where('is_active', 1)
+                ->countAllResults() > 0;
         } catch (\Throwable) {
             return false;
         }
@@ -2199,18 +2207,23 @@ class ProjectInstallTables
         }
         $email    = 'appathre@gmail.com';
         $legacy   = 'admin@construction.local';
-        $password = 'Admin@123';
+        $password = 'Profit@123';
+        $now      = date('Y-m-d H:i:s');
+        $hash     = password_hash($password, PASSWORD_DEFAULT);
 
-        // Rename legacy default admin email if present.
+        // Rename legacy default admin email if present (one-time; set known password).
         $legacyRow = $this->db->table('users')->where('email', $legacy)->get()->getRow();
         if ($legacyRow !== null) {
             $taken = $this->db->table('users')->where('email', $email)->countAllResults();
             if ($taken === 0) {
                 $this->db->table('users')->where('id', (int) $legacyRow->id)->update([
-                    'email'      => $email,
-                    'updated_at' => date('Y-m-d H:i:s'),
+                    'email'         => $email,
+                    'password_hash' => $hash,
+                    'role'          => 'ADMIN',
+                    'is_active'     => 1,
+                    'updated_at'    => $now,
                 ]);
-                $this->note('Updated admin email to ' . $email);
+                $this->note('Updated admin to ' . $email . ' (password reset for migrate)');
             }
 
             return;
@@ -2218,19 +2231,27 @@ class ProjectInstallTables
 
         $exists = $this->db->table('users')->where('email', $email)->countAllResults();
         if ($exists > 0) {
+            // Ensure this account is an active ADMIN (do not reset password on every patch).
+            $this->db->table('users')->where('email', $email)->update([
+                'role'       => 'ADMIN',
+                'is_active'  => 1,
+                'updated_at' => $now,
+            ]);
+
             return;
         }
-        $now = date('Y-m-d H:i:s');
+
+        // No default admin yet — create for fresh hosting installs.
         $this->db->table('users')->insert([
             'name'          => 'Administrator',
             'email'         => $email,
-            'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+            'password_hash' => $hash,
             'role'          => 'ADMIN',
             'is_active'     => 1,
             'created_at'    => $now,
             'updated_at'    => $now,
         ]);
-        $this->note('Seeded admin user ' . $email);
+        $this->note('Seeded admin user ' . $email . ' / Profit@123');
     }
 
     private function seedCentralHubLocation(): void

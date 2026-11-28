@@ -18,9 +18,15 @@ class InstallFilter implements FilterInterface
         try {
             $db = db_connect();
             if ($db->tableExists('users')) {
-                $this->patchOnce($db);
+                $hasAdmin = $db->table('users')
+                    ->where('role', 'ADMIN')
+                    ->where('is_active', 1)
+                    ->countAllResults() > 0;
+                if ($hasAdmin) {
+                    $this->patchOnce($db);
 
-                return;
+                    return;
+                }
             }
         } catch (\Throwable) {
         }

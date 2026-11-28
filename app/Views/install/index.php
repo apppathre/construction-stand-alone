@@ -25,6 +25,11 @@
 
             <?php if (! empty($done)): ?>
                 <div class="alert alert-success"><?= esc($message ?? 'Install complete.') ?></div>
+                <div class="alert alert-info">
+                    <strong>Default admin login</strong><br>
+                    Email: <code>appathre@gmail.com</code><br>
+                    Password: <code>Profit@123</code>
+                </div>
                 <a class="btn btn-primary" href="<?= site_url('login') ?>">Go to login</a>
             <?php else: ?>
                 <form method="post" action="<?= site_url('install/run') ?>">
@@ -33,7 +38,10 @@
                         <i class="bi bi-play-fill"></i> Run install
                     </button>
                 </form>
-                <p class="small text-muted mt-3 mb-0">After install, sign in with the admin account created by the installer (shown in the change log when a new admin is seeded).</p>
+                <p class="small text-muted mt-3 mb-0">
+                    After install, sign in as <code>appathre@gmail.com</code> / <code>Profit@123</code>
+                    (created automatically if no admin exists yet).
+                </p>
             <?php endif; ?>
 
             <?php if (! empty($changes)): ?>
