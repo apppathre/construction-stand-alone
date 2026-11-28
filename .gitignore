@@ -45,6 +45,13 @@ $RECYCLE.BIN/
 .vagrant
 Vagrantfile
 
+# Per-machine / per-server CI config (baseURL, DB host). Use *.example.php as templates.
+# Keep local App.php / Database.php; do not let git overwrite server copies.
+/app/Config/App.php
+/app/Config/Database.php
+/app/Config/App copy*.php
+/app/Config/Database copy*.php
+
 #-------------------------
 # Temporary Files
 #-------------------------
