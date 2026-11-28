@@ -1,0 +1,129 @@
+/**
+ * Mobile list cards — one-table transform (CSO-style).
+ * Active when viewport ≤900px and html[data-list-layout] is not "table".
+ */
+@media (max-width: 900px) {
+  html:not([data-list-layout="table"]) .table-wrap:has(table.ml-table),
+  html:not([data-list-layout="table"]) .table-wrap:has(table.list-cardable) {
+    overflow: visible;
+  }
+
+  html:not([data-list-layout="table"]) table.ml-table,
+  html:not([data-list-layout="table"]) table.list-cardable {
+    display: block;
+    width: 100%;
+    border: 0;
+  }
+
+  html:not([data-list-layout="table"]) table.ml-table thead,
+  html:not([data-list-layout="table"]) table.list-cardable thead {
+    display: none;
+  }
+
+  html:not([data-list-layout="table"]) table.ml-table tbody,
+  html:not([data-list-layout="table"]) table.list-cardable tbody {
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+  }
+
+  html:not([data-list-layout="table"]) table.ml-table tbody tr,
+  html:not([data-list-layout="table"]) table.list-cardable tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .45rem .75rem;
+    padding: .85rem 1rem;
+    margin: 0;
+    border: 1px solid var(--shell-border-soft, var(--border, #e5e7eb));
+    border-radius: var(--shell-radius, 12px);
+    background: var(--panel, #fff);
+    box-shadow: var(--shell-shadow, 0 1px 2px rgba(15, 23, 42, .06));
+  }
+
+  html:not([data-list-layout="table"]) table.ml-table tbody tr:has(td.cell-empty),
+  html:not([data-list-layout="table"]) table.list-cardable tbody tr:has(td.cell-empty) {
+    display: block;
+    grid-template-columns: none;
+    text-align: center;
+    color: var(--muted, #64748b);
+  }
+
+  html:not([data-list-layout="table"]) table.ml-table tbody td,
+  html:not([data-list-layout="table"]) table.list-cardable tbody td {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .15rem;
+    border: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    min-width: 0;
+    white-space: normal;
+  }
+
+  html:not([data-list-layout="table"]) table.ml-table tbody td.ml-num,
+  html:not([data-list-layout="table"]) table.list-cardable tbody td.ml-num {
+    display: none;
+  }
+
+  html:not([data-list-layout="table"]) table.ml-table tbody td::before,
+  html:not([data-list-layout="table"]) table.list-cardable tbody td::before {
+    content: attr(data-label);
+    font-size: .68rem;
+    font-weight: 600;
+    letter-spacing: .03em;
+    text-transform: uppercase;
+    color: var(--muted, #64748b);
+  }
+
+  html:not([data-list-layout="table"]) table.ml-table tbody td[data-label=""]::before,
+  html:not([data-list-layout="table"]) table.list-cardable tbody td[data-label=""]::before {
+    content: none;
+  }
+
+  html:not([data-list-layout="table"]) table.ml-table tbody td[data-card-actions],
+  html:not([data-list-layout="table"]) table.list-cardable tbody td[data-card-actions],
+  html:not([data-list-layout="table"]) table.ml-table tbody td.row-actions,
+  html:not([data-list-layout="table"]) table.list-cardable tbody td.row-actions {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .35rem;
+    margin-top: .35rem;
+    padding-top: .55rem !important;
+    border-top: 1px solid var(--shell-border-soft, #e5e7eb) !important;
+  }
+
+  html:not([data-list-layout="table"]) table.ml-table tfoot,
+  html:not([data-list-layout="table"]) table.list-cardable tfoot {
+    display: block;
+    margin-top: .5rem;
+  }
+
+  html:not([data-list-layout="table"]) table.ml-table tfoot tr,
+  html:not([data-list-layout="table"]) table.list-cardable tfoot tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem;
+    padding: .75rem 1rem;
+    border: 1px solid var(--shell-border-soft, #e5e7eb);
+    border-radius: var(--shell-radius, 12px);
+    background: color-mix(in srgb, var(--panel, #fff) 92%, var(--accent, #f59e0b));
+  }
+
+  html:not([data-list-layout="table"]) table.ml-table tfoot td,
+  html:not([data-list-layout="table"]) table.list-cardable tfoot td {
+    border: 0 !important;
+    padding: 0 !important;
+  }
+
+  html.dark-only:not([data-list-layout="table"]) table.ml-table tbody tr,
+  html.dark-only:not([data-list-layout="table"]) table.list-cardable tbody tr,
+  html[data-theme="dark"]:not([data-list-layout="table"]) table.ml-table tbody tr,
+  html[data-theme="dark"]:not([data-list-layout="table"]) table.list-cardable tbody tr {
+    background: color-mix(in srgb, var(--panel, #111827) 92%, #000);
+    border-color: color-mix(in srgb, var(--shell-border-soft, #334155) 80%, transparent);
+  }
+}

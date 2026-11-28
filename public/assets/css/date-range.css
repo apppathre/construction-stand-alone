@@ -1,0 +1,49 @@
+/* Date range picker (CSO/TMS daterangepicker) — construction shell fit */
+.dr-range-input {
+  min-width: 220px;
+  min-height: var(--touch, 40px);
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 10px;
+  font: inherit;
+  background: var(--panel, #fff);
+  color: inherit;
+  cursor: pointer;
+}
+
+.dr-range-input:focus {
+  outline: 2px solid color-mix(in srgb, var(--gold, #c4a35a) 55%, transparent);
+  outline-offset: 1px;
+}
+
+.daterangepicker {
+  font-family: inherit;
+  z-index: 1300;
+  border-radius: 12px;
+  border: 1px solid var(--line, #e2e8f0);
+  box-shadow: 0 12px 40px rgba(15, 23, 42, 0.14);
+}
+
+.daterangepicker .ranges li.active,
+.daterangepicker td.active,
+.daterangepicker td.active:hover {
+  background-color: var(--gold, #c4a35a);
+}
+
+.daterangepicker .drp-buttons .btn,
+.daterangepicker .applyBtn,
+.daterangepicker .cancelBtn {
+  font: inherit;
+  border-radius: 8px;
+  padding: 0.35rem 0.75rem;
+}
+
+.daterangepicker .applyBtn {
+  background: var(--gold, #c4a35a);
+  border-color: var(--gold, #c4a35a);
+  color: #1a1a1a;
+}
+
+dialog .daterangepicker {
+  position: absolute;
+}
