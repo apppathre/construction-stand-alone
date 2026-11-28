@@ -2,7 +2,12 @@
 $rows = $payload ?? [];
 $n    = static fn ($v) => rtrim(rtrim(number_format((float) $v, 3, '.', ''), '0'), '.') ?: '0';
 ?>
-<div class="card-panel dash-widget dash-low" style="grid-column:span <?= (int) ($widget['dash_width'] ?? 4) ?>">
+<?php
+$compose = ! empty($widget['compose']);
+$wide    = ! empty($widget['wide']);
+$style   = $compose ? '' : 'grid-column:span ' . (int) ($widget['dash_width'] ?? 4);
+?>
+<div class="card-panel dash-widget dash-low<?= $wide ? ' is-wide' : '' ?>"<?= $style !== '' ? ' style="' . esc($style, 'attr') . '"' : '' ?> data-wide="<?= $wide ? '1' : '0' ?>">
     <div class="dash-panel__head">
         <span class="dash-panel__ico" aria-hidden="true"><i class="bi <?= esc($widget['icon'] ?? 'bi-box-seam') ?>"></i></span>
         <h3 class="dash-panel__title"><?= esc($widget['label'] ?? 'Low stock') ?></h3>

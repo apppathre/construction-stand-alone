@@ -1,5 +1,10 @@
 <?php $rows = $payload ?? []; ?>
-<div class="card-panel dash-widget" style="grid-column:span <?= (int) ($widget['dash_width'] ?? 4) ?>">
+<?php
+$compose = ! empty($widget['compose']);
+$wide    = ! empty($widget['wide']);
+$style   = $compose ? '' : 'grid-column:span ' . (int) ($widget['dash_width'] ?? 4);
+?>
+<div class="card-panel dash-widget<?= $wide ? ' is-wide' : '' ?>"<?= $style !== '' ? ' style="' . esc($style, 'attr') . '"' : '' ?> data-wide="<?= $wide ? '1' : '0' ?>">
     <div class="dash-panel__head">
         <span class="dash-panel__ico" aria-hidden="true"><i class="bi <?= esc($widget['icon'] ?? 'bi-clipboard-check') ?>"></i></span>
         <h3 class="dash-panel__title"><?= esc($widget['label'] ?? 'Labor approval') ?></h3>

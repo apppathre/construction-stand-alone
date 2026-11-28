@@ -38,6 +38,7 @@ class DashboardController extends BaseController
             'subtitle' => 'Construction ERP overview',
             'icon'     => 'bi-speedometer2',
             'widgets'  => $widgets,
+            'userName' => (string) session('user_name'),
         ]);
     }
 
