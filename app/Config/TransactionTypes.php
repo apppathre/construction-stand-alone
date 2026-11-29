@@ -18,7 +18,7 @@ class TransactionTypes
             'truck_receive'    => ['label' => 'Truck Receive', 'posts_stock' => true, 'posts_money' => false, 'format' => 'TR'],
             'purchase_grn'     => ['label' => 'Purchase GRN', 'posts_stock' => true, 'posts_money' => false, 'format' => 'GRN'],
             'purchase_entry'   => ['label' => 'Purchase Entry', 'posts_stock' => false, 'posts_money' => true, 'format' => 'PE'],
-            'purchase_return'  => ['label' => 'Purchase return', 'posts_stock' => true, 'posts_money' => false, 'format' => 'PR'],
+            'purchase_return'  => ['label' => 'Purchase return', 'posts_stock' => true, 'posts_money' => true, 'format' => 'PR'],
             'stock_transfer'   => ['label' => 'Stock transfer', 'posts_stock' => true, 'posts_money' => false, 'format' => 'ST'],
             'material_issue'   => ['label' => 'Material issue', 'posts_stock' => true, 'posts_money' => false, 'format' => 'MI'],
             'material_return'  => ['label' => 'Material return', 'posts_stock' => true, 'posts_money' => false, 'format' => 'MR'],

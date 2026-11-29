@@ -426,10 +426,16 @@
     var toEl = document.getElementById('v-f-to');
     var qEl = document.getElementById('v-f-q');
     var stEl = document.getElementById('v-f-status');
+    var projEl = document.getElementById('v-f-project');
+    var vendEl = document.getElementById('v-f-vendor');
+    var locEl = document.getElementById('v-f-location');
     if (fromEl && fromEl.value) { params.set('from', fromEl.value); }
     if (toEl && toEl.value) { params.set('to', toEl.value); }
     if (qEl && qEl.value) { params.set('q', qEl.value); }
     if (stEl && stEl.value) { params.set('status', stEl.value); }
+    if (projEl && projEl.value) { params.set('project_id', projEl.value); }
+    if (vendEl && vendEl.value) { params.set('vendor_id', vendEl.value); }
+    if (locEl && locEl.value) { params.set('location_id', locEl.value); }
     listBody.innerHTML = '<tr><td colspan="' + ((V.listColumns || []).length + 2) + '" class="muted">Loading…</td></tr>';
     var res = await apiGet(V.base + '/list?' + params.toString());
     if (!res.ok) {
@@ -455,7 +461,7 @@
   });
   var getBtn = document.getElementById('v-f-get');
   if (getBtn) { getBtn.addEventListener('click', loadList); }
-  ['v-f-from', 'v-f-to', 'v-f-status'].forEach(function (id) {
+  ['v-f-from', 'v-f-to', 'v-f-status', 'v-f-project', 'v-f-vendor', 'v-f-location'].forEach(function (id) {
     var el = document.getElementById(id);
     if (el) { el.addEventListener('change', loadList); }
   });

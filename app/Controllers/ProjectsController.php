@@ -66,10 +66,14 @@ class ProjectsController extends MasterController
             'drawerClass'=> 'master-drawer--xl',
             'order'      => 't.id DESC',
             'headerActions' => [
+                ['url' => 'estimates', 'label' => 'Estimates', 'icon' => 'bi-list-check'],
+                ['url' => 'projectExpense', 'label' => 'Project Expense', 'icon' => 'bi-clipboard-data'],
                 ['url' => 'reraProjectCheck', 'label' => 'RERA Project Check', 'icon' => 'bi-clipboard-check'],
                 ['url' => 'projectUnits', 'label' => 'Unit Allotment Book', 'icon' => 'bi-journal-bookmark'],
             ],
             'rowLinks' => [
+                ['key' => 'estimates_url', 'label' => 'Estimates', 'icon' => 'bi-list-check'],
+                ['key' => 'expense_url', 'label' => 'Project Expense', 'icon' => 'bi-clipboard-data'],
                 ['key' => 'rera_check_url', 'label' => 'RERA Project Check', 'icon' => 'bi-clipboard-check'],
                 ['key' => 'unit_book_url', 'label' => 'Unit Allotment Book', 'icon' => 'bi-journal-bookmark'],
             ],
@@ -275,6 +279,8 @@ class ProjectsController extends MasterController
             $row['work_scope_label']   = self::WORK_SCOPE[(string) ($row['work_scope'] ?? '')] ?? (string) ($row['work_scope'] ?? '—');
             $mix                       = $byProject[$pid] ?? [];
             $row['unit_mix']           = $mix;
+            $row['estimates_url']      = site_url('estimates?project_id=' . $pid);
+            $row['expense_url']        = site_url('projectExpense?project_id=' . $pid);
             $row['rera_check_url']     = site_url('reraProjectCheck?project_id=' . $pid);
             $row['unit_book_url']      = site_url('projectUnits?project_id=' . $pid);
             $total                     = (int) ($row['total_units'] ?? 0);

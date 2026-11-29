@@ -62,6 +62,7 @@ class ProjectInstallTables
         $this->ensureGrnItemsTable();
         $this->ensurePurchaseReturnsTable();
         $this->ensurePurchaseReturnItemsTable();
+        $this->ensurePurchaseReturnAccountColumns();
         $this->ensureStockTransfersTable();
         $this->ensureStockTransferItemsTable();
         $this->ensureMaterialIssuesTable();
@@ -95,6 +96,9 @@ class ProjectInstallTables
             $this->note($msg);
         }
 
+        // After labor columns exist (work_progress_logs.project_id, TL/LW, …).
+        $this->ensureProjectSpeedIndexes();
+
         $masters = new ConstructionMastersInstall($this->db);
         $masters->installAll();
         foreach ($masters->notes() as $msg) {
@@ -107,6 +111,7 @@ class ProjectInstallTables
         $this->ensureSettingsFyMenus();
         $this->ensureLaborMenus();
         $this->ensureMenuGroups();
+        $this->ensureInventoryReportMenus();
         $this->seedMenuRoleMaps();
         $this->migrateMenuAclPacks();
         $this->seedAclMenus();
@@ -831,6 +836,7 @@ class ProjectInstallTables
         ]);
         $this->forge->addKey('id', true);
         $this->forge->addUniqueKey('po_number');
+        $this->forge->addKey('project_id');
         $this->forge->createTable('purchase_orders', true);
         $this->note('Created table purchase_orders');
     }
@@ -919,8 +925,11 @@ class ProjectInstallTables
             'return_no' => ['type' => 'VARCHAR', 'constraint' => 40],
             'vendor_id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true],
             'location_id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true],
+            'grn_id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => true],
             'return_date' => ['type' => 'DATE'],
             'reason' => ['type' => 'TEXT', 'null' => true],
+            'total_amount' => ['type' => 'DECIMAL', 'constraint' => '14,2', 'default' => 0],
+            'acc_voucher_id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => true],
             'status' => ['type' => 'VARCHAR', 'constraint' => 20, 'default' => 'DRAFT'],
             'created_at' => ['type' => 'DATETIME', 'null' => true],
             'updated_at' => ['type' => 'DATETIME', 'null' => true],
@@ -940,6 +949,7 @@ class ProjectInstallTables
             'id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'auto_increment' => true],
             'purchase_return_id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true],
             'item_id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true],
+            'unit_code' => ['type' => 'VARCHAR', 'constraint' => 20, 'default' => 'Nos'],
             'qty_returned' => ['type' => 'DECIMAL', 'constraint' => '14,3', 'default' => 0],
             'unit_rate' => ['type' => 'DECIMAL', 'constraint' => '14,2', 'default' => 0],
         ]);
@@ -947,6 +957,25 @@ class ProjectInstallTables
         $this->forge->addKey('purchase_return_id');
         $this->forge->createTable('purchase_return_items', true);
         $this->note('Created table purchase_return_items');
+    }
+
+    /** Tally-style PR money reverse columns on existing installs. */
+    private function ensurePurchaseReturnAccountColumns(): void
+    {
+        if (! $this->db->tableExists('purchase_returns')) {
+            return;
+        }
+        $cols = [
+            'grn_id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => true],
+            'total_amount' => ['type' => 'DECIMAL', 'constraint' => '14,2', 'default' => 0, 'null' => false],
+            'acc_voucher_id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => true],
+        ];
+        foreach ($cols as $name => $def) {
+            if (! $this->db->fieldExists($name, 'purchase_returns')) {
+                $this->forge->addColumn('purchase_returns', [$name => $def]);
+                $this->note('Added purchase_returns.' . $name);
+            }
+        }
     }
 
     private function ensureStockTransfersTable(): void
@@ -1021,6 +1050,7 @@ class ProjectInstallTables
         ]);
         $this->forge->addKey('id', true);
         $this->forge->addUniqueKey('issue_no');
+        $this->forge->addKey('project_id');
         $this->forge->createTable('material_issues', true);
         $this->note('Created table material_issues');
     }
@@ -1234,6 +1264,7 @@ class ProjectInstallTables
         ]);
         $this->forge->addKey('id', true);
         $this->forge->addUniqueKey('wo_number');
+        $this->forge->addKey('project_id');
         $this->forge->createTable('contractor_work_orders', true);
         $this->note('Created table contractor_work_orders');
     }
@@ -1287,6 +1318,8 @@ class ProjectInstallTables
         ]);
         $this->forge->addKey('id', true);
         $this->forge->addUniqueKey('bill_no');
+        $this->forge->addKey('project_id');
+        $this->forge->addKey('work_order_id');
         $this->forge->createTable('contractor_payments', true);
         $this->note('Created table contractor_payments');
     }
@@ -1383,6 +1416,54 @@ class ProjectInstallTables
             if ($has === 0) {
                 $this->db->query('ALTER TABLE stock_movements ADD INDEX idx_stock_bucket (location_id, item_id, unit_code)');
                 $this->note('Added stock_movements bucket index');
+            }
+        }
+
+    }
+
+    /**
+     * Project-scoped lists/reports filter by project_id first — index those hot tables.
+     */
+    private function ensureProjectSpeedIndexes(): void
+    {
+        $indexes = [
+            // Expense / estimate: PO → GRN → PE and Issue issued qty
+            'purchase_orders'         => ['idx_po_project' => 'project_id'],
+            'material_issues'         => ['idx_mi_project' => 'project_id'],
+            'contractor_work_orders'  => ['idx_cwo_project' => 'project_id'],
+            'contractor_payments'     => [
+                'idx_cp_project'    => 'project_id',
+                'idx_cp_work_order' => 'work_order_id',
+            ],
+            'work_progress_logs'      => ['idx_wpl_project' => 'project_id'],
+            'temporary_labour_pays'   => ['idx_tl_project' => 'project_id'],
+            'labour_wage_payments'    => ['idx_lwp_project' => 'project_id'],
+        ];
+
+        foreach ($indexes as $table => $defs) {
+            if (! $this->db->tableExists($table)) {
+                continue;
+            }
+            foreach ($defs as $keyName => $columns) {
+                $firstCol = explode(',', str_replace(' ', '', $columns))[0];
+                if (! $this->db->fieldExists($firstCol, $table)) {
+                    continue;
+                }
+                $has = $this->db->query(
+                    'SHOW INDEX FROM `' . $table . '` WHERE Key_name = ' . $this->db->escape($keyName)
+                )->getNumRows();
+                if ($has > 0) {
+                    continue;
+                }
+                // Skip if any existing index already starts with the same leading column.
+                $leading = $this->db->query(
+                    'SHOW INDEX FROM `' . $table . '` WHERE Column_name = ' . $this->db->escape($firstCol) . ' AND Seq_in_index = 1'
+                )->getNumRows();
+                if ($leading > 0 && ! str_contains($columns, ',')) {
+                    continue;
+                }
+                $this->db->query('ALTER TABLE `' . $table . '` ADD INDEX `' . $keyName . '` (' . $columns . ')');
+                $this->note('Added ' . $table . '.' . $keyName . ' (' . $columns . ')');
             }
         }
     }
@@ -1499,6 +1580,7 @@ class ProjectInstallTables
             ['estimates', 'Estimates', 'bi-list-check'],
             ['reraProjectCheck', 'RERA Project Check', 'bi-clipboard-check'],
             ['projectUnits', 'Unit Allotment Book', 'bi-journal-bookmark'],
+            ['projectExpense', 'Project Expense', 'bi-clipboard-data'],
         ] as [$key, $label, $icon]) {
             $menus[] = $leaf('grp_projects', $moduleIds['projects'] ?? ($moduleIds['masters'] ?? 2), $key, $label, $icon);
         }
@@ -1548,7 +1630,26 @@ class ProjectInstallTables
             ['grp_inv_stock_journal', 'stockJournal', 'Stock Journal', 'bi-arrow-left-right'],
             ['grp_inv_sales', 'materialSale', 'Material Sale', 'bi-currency-rupee'],
             ['grp_inv_sales', 'materialSaleReturn', 'Sale Return', 'bi-arrow-return-right'],
-            ['grp_inventory', 'stockLedger', 'Stock Ledger', 'bi-journal-text'],
+        ] as [$parentKey, $key, $label, $icon]) {
+            $menus[] = $leaf($parentKey, $moduleIds['inventory'] ?? 3, $key, $label, $icon);
+        }
+
+        $this->db->table('menu_main')->insert($insert([
+            'module_id'  => $moduleIds['inventory'] ?? 3,
+            'menu_key'   => 'grp_inv_reports',
+            'label'      => 'Inventory Reports',
+            'controller' => 'inventoryReportsFolder',
+            'icon'       => 'bi-file-earmark-bar-graph',
+            'parent_id'  => $groupIds['grp_inventory'],
+        ]));
+        $groupIds['grp_inv_reports'] = (int) $this->db->insertID();
+        foreach ([
+            ['grp_inv_reports', 'stockLedger', 'Stock Ledger', 'bi-journal-text'],
+            ['grp_inv_reports', 'stockValuation', 'Stock Valuation', 'bi-currency-rupee'],
+            ['grp_inv_reports', 'itemConsumption', 'Item Consumption', 'bi-box-arrow-up'],
+            ['grp_inv_reports', 'purchaseRegister', 'Purchase Register', 'bi-cart-check'],
+            ['grp_inv_reports', 'issueRegister', 'Issue Register', 'bi-box-seam'],
+            ['grp_inv_reports', 'stockInTransit', 'In-transit Stock', 'bi-truck'],
         ] as [$parentKey, $key, $label, $icon]) {
             $menus[] = $leaf($parentKey, $moduleIds['inventory'] ?? 3, $key, $label, $icon);
         }
@@ -1575,6 +1676,11 @@ class ProjectInstallTables
             ['profitLoss', 'Profit & Loss', 'bi-graph-up'],
             ['balanceSheet', 'Balance Sheet', 'bi-pie-chart'],
             ['accountTrialBalance', 'Trial Balance', 'bi-balance-scale'],
+            ['cashBankBook', 'Cash / Bank Book', 'bi-wallet2'],
+            ['creditorsOutstanding', 'Creditors Outstanding', 'bi-people'],
+            ['debtorsOutstanding', 'Debtors Outstanding', 'bi-person-check'],
+            ['paymentRegister', 'Payment Register', 'bi-list-check'],
+            ['receiptRegister', 'Receipt Register', 'bi-card-list'],
         ] as [$key, $label, $icon]) {
             $menus[] = $leaf('grp_accounts', $moduleIds['settings'] ?? 5, $key, $label, $icon);
         }
@@ -1587,6 +1693,7 @@ class ProjectInstallTables
             ['labourers', 'Labourers', 'bi-people'],
             ['labourMuster', 'Muster', 'bi-calendar-check'],
             ['labourWages', 'Wage payments', 'bi-wallet2'],
+            ['temporaryLabourPay', 'Temporary Labour Pay', 'bi-person-plus'],
             ['contractorPortal', 'Contractor portal', 'bi-person-badge'],
         ] as [$key, $label, $icon]) {
             $menus[] = $leaf('grp_labor', $moduleIds['labor'] ?? 4, $key, $label, $icon);
@@ -1730,6 +1837,7 @@ class ProjectInstallTables
             ['labourers', 'Labourers', 'bi-people', 168],
             ['labourMuster', 'Muster', 'bi-calendar-check', 169],
             ['labourWages', 'Wage payments', 'bi-wallet2', 170],
+            ['temporaryLabourPay', 'Temporary Labour Pay', 'bi-person-plus', 172],
             ['contractorPortal', 'Contractor portal', 'bi-person-badge', 171],
         ];
         foreach ($extras as [$key, $label, $icon, $sort]) {
@@ -1798,7 +1906,7 @@ class ProjectInstallTables
                 'stateMaster',
             ]],
             'grp_projects' => ['Projects', 'projectsFolder', 'bi-building', $moduleIds['projects'] ?? ($moduleIds['masters'] ?? 2), 55, null, [
-                'projects', 'estimates', 'reraProjectCheck', 'projectUnits',
+                'projects', 'estimates', 'reraProjectCheck', 'projectUnits', 'projectExpense',
             ]],
             'grp_sites' => ['Sites', 'sitesFolder', 'bi-geo-alt', $moduleIds['sites'] ?? ($moduleIds['masters'] ?? 2), 60, null, [
                 'locations', 'siteLocations',
@@ -1819,14 +1927,18 @@ class ProjectInstallTables
             'grp_inv_sales' => ['Sales', 'salesTxnFolder', 'bi-currency-rupee', $moduleIds['inventory'] ?? 3, 110, 'grp_inventory', [
                 'materialSale', 'materialSaleReturn',
             ]],
+            'grp_inv_reports' => ['Inventory Reports', 'inventoryReportsFolder', 'bi-file-earmark-bar-graph', $moduleIds['inventory'] ?? 3, 120, 'grp_inventory', [
+                'stockLedger', 'stockValuation', 'itemConsumption', 'purchaseRegister', 'issueRegister', 'stockInTransit',
+            ]],
             'grp_accounts' => ['Accounts', 'accountsFolder', 'bi-cash-stack', $moduleIds['settings'] ?? 5, 150, null, [
                 'ledgers', 'purchaseEntry', 'accountReceipt', 'accountPayment', 'accountContra', 'accountJournal',
                 'accountBulkReceipt', 'accountBulkPayment',
                 'accountDayBook', 'accountLedger', 'profitLoss', 'balanceSheet', 'accountTrialBalance',
+                'cashBankBook', 'creditorsOutstanding', 'debtorsOutstanding', 'paymentRegister', 'receiptRegister',
             ]],
             'grp_labor' => ['Labor', 'laborFolder', 'bi-hammer', $moduleIds['labor'] ?? 4, 165, null, [
                 'workOrders', 'laborKhata', 'workProgress', 'contractorPayments',
-                'labourers', 'labourMuster', 'labourWages', 'contractorPortal',
+                'labourers', 'labourMuster', 'labourWages', 'temporaryLabourPay', 'contractorPortal',
             ]],
             'grp_settings' => ['Settings', 'settingsFolder', 'bi-gear', $moduleIds['settings'] ?? 5, 195, null, [
                 'users', 'orgSettings', 'financialYear', 'transactionMaster',
@@ -1910,29 +2022,90 @@ class ProjectInstallTables
             $groupIds['grp_sites'] ?? null
         );
 
-        // Stock Ledger under Inventory, after Purchase / Stock Journal / Sales folders.
-        if (! empty($groupIds['grp_inventory'])) {
-            $ledger = $this->db->table('menu_main')->groupStart()
-                ->where('menu_key', 'stockLedger')
-                ->orWhere('controller', 'stockLedger')
-                ->groupEnd()
-                ->get()->getRow();
-            if ($ledger !== null) {
-                $this->db->table('menu_main')->where('id', (int) $ledger->id)->update([
-                    'parent_id'  => $groupIds['grp_inventory'],
-                    'sort_order' => 120,
-                    'label'      => 'Stock Ledger',
-                    'icon'       => 'bi-journal-text',
-                    'is_active'  => 1,
-                ]);
-            }
-        }
-
         // Combined State Master (CSO) — ensure leaf + hide separate States / Districts menus.
         $this->ensureStateMasterMenu($moduleIds['masters'] ?? 2, $groupIds['grp_masters'] ?? null);
         $this->ensureBooksMenus($moduleIds, $groupIds);
 
         $this->note('Menu groups nested (Home / Profile / Masters / Projects / Sites / Inventory / Labor / Settings / Accounts)');
+    }
+
+    /** Inventory Reports folder + valuation/consumption/registers (upgrade-safe). */
+    private function ensureInventoryReportMenus(): void
+    {
+        if (! $this->db->tableExists('menu_main') || ! $this->db->tableExists('menu_modules')) {
+            return;
+        }
+        $invMod = $this->db->table('menu_modules')->where('code', 'inventory')->get()->getRow();
+        $moduleId = $invMod ? (int) $invMod->id : 3;
+        $inv = $this->db->table('menu_main')->where('menu_key', 'grp_inventory')->get()->getRow();
+        if ($inv === null) {
+            return;
+        }
+        $folder = $this->db->table('menu_main')->where('menu_key', 'grp_inv_reports')->get()->getRow();
+        if ($folder === null) {
+            $this->db->table('menu_main')->insert([
+                'module_id'  => $moduleId,
+                'menu_key'   => 'grp_inv_reports',
+                'label'      => 'Inventory Reports',
+                'controller' => 'inventoryReportsFolder',
+                'icon'       => 'bi-file-earmark-bar-graph',
+                'sort_order' => 120,
+                'parent_id'  => (int) $inv->id,
+                'is_active'  => 1,
+            ]);
+            $folderId = (int) $this->db->insertID();
+            $this->note('Added menu Inventory Reports');
+        } else {
+            $folderId = (int) $folder->id;
+            $this->db->table('menu_main')->where('id', $folderId)->update([
+                'parent_id'  => (int) $inv->id,
+                'label'      => 'Inventory Reports',
+                'controller' => 'inventoryReportsFolder',
+                'icon'       => 'bi-file-earmark-bar-graph',
+                'sort_order' => 120,
+                'is_active'  => 1,
+            ]);
+        }
+
+        $leaves = [
+            ['stockLedger', 'Stock Ledger', 'bi-journal-text', 121],
+            ['stockValuation', 'Stock Valuation', 'bi-currency-rupee', 122],
+            ['itemConsumption', 'Item Consumption', 'bi-box-arrow-up', 123],
+            ['purchaseRegister', 'Purchase Register', 'bi-cart-check', 124],
+            ['issueRegister', 'Issue Register', 'bi-box-seam', 125],
+            ['stockInTransit', 'In-transit Stock', 'bi-truck', 126],
+        ];
+        $acl = new MenuAclService($this->db);
+        foreach ($leaves as [$key, $label, $icon, $sort]) {
+            $row = $this->db->table('menu_main')->where('menu_key', $key)->get()->getRow();
+            if ($row === null) {
+                $this->db->table('menu_main')->insert([
+                    'module_id'  => $moduleId,
+                    'menu_key'   => $key,
+                    'label'      => $label,
+                    'controller' => $key,
+                    'icon'       => $icon,
+                    'sort_order' => $sort,
+                    'parent_id'  => $folderId,
+                    'is_active'  => 1,
+                ]);
+                $newId = (int) $this->db->insertID();
+                $acl->grantNewMenuToPacks($newId);
+                $this->note('Added menu ' . $label);
+            } else {
+                $this->db->table('menu_main')->where('id', (int) $row->id)->update([
+                    'parent_id'  => $folderId,
+                    'label'      => $label,
+                    'controller' => $key,
+                    'icon'       => $icon,
+                    'sort_order' => $sort,
+                    'module_id'  => $moduleId,
+                    'is_active'  => 1,
+                ]);
+            }
+        }
+        // Folder itself for packs that show groups
+        $acl->grantNewMenuToPacks($folderId);
     }
 
     /**
@@ -1956,6 +2129,7 @@ class ProjectInstallTables
             ['estimates', 'Estimates', 'bi-list-check', $projMod, $projParent, 57],
             ['reraProjectCheck', 'RERA Project Check', 'bi-clipboard-check', $projMod, $projParent, 58],
             ['projectUnits', 'Unit Allotment Book', 'bi-journal-bookmark', $projMod, $projParent, 59],
+            ['projectExpense', 'Project Expense', 'bi-clipboard-data', $projMod, $projParent, 60],
             ['locations', 'Sites', 'bi-geo-alt', $sitesMod, $sitesParent, 61],
             ['siteLocations', 'Locations', 'bi-diagram-3', $sitesMod, $sitesParent, 62],
         ];
@@ -2018,6 +2192,11 @@ class ProjectInstallTables
             ['profitLoss', 'Profit & Loss', 'bi-graph-up', $moduleIds['settings'] ?? 5, $groupIds['grp_accounts'] ?? null, 160],
             ['balanceSheet', 'Balance Sheet', 'bi-pie-chart', $moduleIds['settings'] ?? 5, $groupIds['grp_accounts'] ?? null, 161],
             ['accountTrialBalance', 'Trial Balance', 'bi-bar-chart', $moduleIds['settings'] ?? 5, $groupIds['grp_accounts'] ?? null, 162],
+            ['cashBankBook', 'Cash / Bank Book', 'bi-wallet2', $moduleIds['settings'] ?? 5, $groupIds['grp_accounts'] ?? null, 163],
+            ['creditorsOutstanding', 'Creditors Outstanding', 'bi-people', $moduleIds['settings'] ?? 5, $groupIds['grp_accounts'] ?? null, 164],
+            ['debtorsOutstanding', 'Debtors Outstanding', 'bi-person-check', $moduleIds['settings'] ?? 5, $groupIds['grp_accounts'] ?? null, 165],
+            ['paymentRegister', 'Payment Register', 'bi-list-check', $moduleIds['settings'] ?? 5, $groupIds['grp_accounts'] ?? null, 166],
+            ['receiptRegister', 'Receipt Register', 'bi-card-list', $moduleIds['settings'] ?? 5, $groupIds['grp_accounts'] ?? null, 167],
         ];
         foreach ($leaves as [$key, $label, $icon, $moduleId, $parentId, $sort]) {
             $row = $this->db->table('menu_main')->where('menu_key', $key)->get()->getRow();
@@ -2188,6 +2367,7 @@ class ProjectInstallTables
             ['type_code' => 'WO', 'prefix' => 'WO-', 'next_number' => 1, 'pad_length' => 4],
             ['type_code' => 'CP', 'prefix' => 'CP-', 'next_number' => 1, 'pad_length' => 4],
             ['type_code' => 'LW', 'prefix' => 'LW-', 'next_number' => 1, 'pad_length' => 4],
+            ['type_code' => 'TL', 'prefix' => 'TL-', 'next_number' => 1, 'pad_length' => 4],
             ['type_code' => 'PV', 'prefix' => 'PV-', 'next_number' => 1, 'pad_length' => 4],
         ];
         foreach ($formats as $fmt) {

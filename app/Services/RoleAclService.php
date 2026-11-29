@@ -79,7 +79,7 @@ class RoleAclService
                     $level = max($level, 1);
                 }
                 // Staff labor approve surfaces
-                if ($code !== 'CONTRACTOR' && in_array($key, ['laborKhata', 'labourMuster'], true) && in_array($code, ['APPROVER', 'ACCOUNTANT', 'SITE_ENGINEER'], true)) {
+                if ($code !== 'CONTRACTOR' && in_array($key, ['laborKhata', 'labourMuster', 'temporaryLabourPay'], true) && in_array($code, ['APPROVER', 'ACCOUNTANT', 'SITE_ENGINEER'], true)) {
                     $want = $code === 'SITE_ENGINEER' ? 2 : 3;
                     $level = max($level, $want);
                 }

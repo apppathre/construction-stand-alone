@@ -38,12 +38,15 @@ $cashDefault = (int) (($defaults['cash'] ?? 0) ?: ($cashBank[0]['id'] ?? 0));
           <?php else: ?>
             <div class="field">
               <label>Party ledger *</label>
-              <select name="party_ledger_id" required>
+              <select name="party_ledger_id" id="acc-party" required>
                 <option value="">Select…</option>
                 <?php foreach ($ledgers as $l): if (! empty($l['is_cash_bank'])) continue; ?>
                   <option value="<?= (int) $l['id'] ?>"><?= esc($l['name']) ?></option>
                 <?php endforeach; ?>
               </select>
+              <?php if (($kind ?? '') === 'payment'): ?>
+                <p class="muted" id="acc-party-bal" style="margin:.35rem 0 0;font-size:.8rem">Outstanding: —</p>
+              <?php endif; ?>
             </div>
             <div class="field">
               <label>Cash / bank *</label>
@@ -180,6 +183,27 @@ $cashDefault = (int) (($defaults['cash'] ?? 0) ?: ($cashBank[0]['id'] ?? 0));
     });
   }
   document.getElementById('acc-load').onclick = loadList;
+
+  var partySel = document.getElementById('acc-party');
+  var balEl = document.getElementById('acc-party-bal');
+  async function refreshPartyBal(){
+    if (!balEl || !partySel) return;
+    var id = partySel.value;
+    if (!id) { balEl.textContent = 'Outstanding: —'; return; }
+    var res = await apiGet(base + '/partyBalance?ledger_id=' + encodeURIComponent(id));
+    if (!res.ok) { balEl.textContent = 'Outstanding: —'; return; }
+    var bal = Number(res.balance || 0);
+    if (bal < 0) {
+      balEl.textContent = 'Outstanding (credit): ₹ ' + Math.abs(bal).toFixed(2);
+    } else if (bal > 0) {
+      balEl.textContent = 'Balance (debit): ₹ ' + bal.toFixed(2);
+    } else {
+      balEl.textContent = 'Outstanding: ₹ 0.00';
+    }
+  }
+  if (partySel && balEl) {
+    partySel.addEventListener('change', refreshPartyBal);
+  }
 })();
 </script>
 <?= $this->endSection() ?>

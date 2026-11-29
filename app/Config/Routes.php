@@ -73,6 +73,8 @@ $routes->get('reraProjectCheck/list', 'ReraProjectCheckController::list');
 $routes->post('reraProjectCheck/save', 'ReraProjectCheckController::save');
 $routes->post('reraProjectCheck/removeAttachment', 'ReraProjectCheckController::removeAttachment');
 
+$routes->get('projectExpense', 'ProjectExpenseController::index');
+
 $routes->get('projectUnits', 'ProjectUnitsController::index');
 $routes->get('projectUnits/list', 'ProjectUnitsController::list');
 $routes->post('projectUnits/saveUnit', 'ProjectUnitsController::saveUnit');
@@ -121,6 +123,12 @@ $routes->get('stockLedger', 'StockLedgerController::index');
 $routes->get('stockLedger/onhand', 'StockLedgerController::onhand');
 $routes->get('stockLedger/history', 'StockLedgerController::history');
 
+$routes->get('stockValuation', 'InventoryReportController::stockValuation');
+$routes->get('itemConsumption', 'InventoryReportController::itemConsumption');
+$routes->get('purchaseRegister', 'InventoryReportController::purchaseRegister');
+$routes->get('issueRegister', 'InventoryReportController::issueRegister');
+$routes->get('stockInTransit', 'InventoryReportController::stockInTransit');
+
 /* ---------------------------------------------------------------- accounts */
 $routes->get('ledgers', 'LedgersController::index');
 $routes->get('ledgers/get/(:num)', 'LedgersController::get/$1');
@@ -135,6 +143,7 @@ $routes->post('accountReceipt/cancel', 'AccountVoucherController::receiptCancel'
 $routes->get('accountPayment', 'AccountVoucherController::payment');
 $routes->match(['get', 'post'], 'accountPayment/list', 'AccountVoucherController::paymentList');
 $routes->get('accountPayment/get/(:num)', 'AccountVoucherController::paymentGet/$1');
+$routes->get('accountPayment/partyBalance', 'AccountVoucherController::partyBalance');
 $routes->post('accountPayment/save', 'AccountVoucherController::paymentSave');
 $routes->post('accountPayment/cancel', 'AccountVoucherController::paymentCancel');
 
@@ -160,6 +169,11 @@ $routes->get('accountLedger', 'AccountReportController::ledger');
 $routes->get('profitLoss', 'AccountReportController::profitLoss');
 $routes->get('balanceSheet', 'AccountReportController::balanceSheet');
 $routes->get('accountTrialBalance', 'AccountReportController::trialBalance');
+$routes->get('cashBankBook', 'AccountReportController::cashBankBook');
+$routes->get('creditorsOutstanding', 'AccountReportController::creditorsOutstanding');
+$routes->get('debtorsOutstanding', 'AccountReportController::debtorsOutstanding');
+$routes->get('paymentRegister', 'AccountReportController::paymentRegister');
+$routes->get('receiptRegister', 'AccountReportController::receiptRegister');
 
 /* ---------------------------------------------------------------- labor */
 $routes->get('workProgress', 'WorkProgressController::index');
@@ -181,6 +195,10 @@ $routes->get('labourWages', 'LabourWagesController::index');
 $routes->post('labourWages/createFromMuster', 'LabourWagesController::createFromMuster');
 $routes->post('labourWages/confirm', 'LabourWagesController::confirm');
 $routes->get('labourWages/print/(:num)', 'LabourWagesController::print/$1');
+
+$routes->get('temporaryLabourPay', 'TemporaryLabourPayController::index');
+$routes->post('temporaryLabourPay/save', 'TemporaryLabourPayController::save');
+$routes->post('temporaryLabourPay/cancel', 'TemporaryLabourPayController::cancel');
 
 $routes->get('contractorPortal', 'ContractorPortalController::index');
 $routes->get('contractorPortal/entry', 'ContractorPortalController::entry');
@@ -212,6 +230,7 @@ $routes->get('purchaseEntry', 'PurchaseEntryController::index');
 $routes->get('purchaseEntry/get/(:num)', 'PurchaseEntryController::get/$1');
 $routes->get('purchaseEntry/unbilled', 'PurchaseEntryController::unbilled');
 $routes->post('purchaseEntry/save', 'PurchaseEntryController::save');
+$routes->post('purchaseEntry/cancel', 'PurchaseEntryController::cancel');
 $routes->get('catalogSeed', 'CatalogSeedController::index');
 $routes->post('catalogSeed/apply', 'CatalogSeedController::apply');
 $routes->match(['get', 'post'], 'catalogSeed/export', 'CatalogSeedController::export');

@@ -2,8 +2,10 @@
 
 namespace App\Controllers;
 
+use App\Services\ProjectEstimateService;
+
 /**
- * Project material estimates (project_estimates). Used as a non-blocking hint on purchase orders.
+ * Project material estimates (project_estimates). Soft hints on PO / Issue; budget for Project Expense.
  */
 class EstimatesController extends MasterController
 {
@@ -14,7 +16,7 @@ class EstimatesController extends MasterController
         return [
             'table'    => 'project_estimates',
             'singular' => 'Estimate',
-            'subtitle' => 'Planned quantities per project. Purchase orders only warn when they exceed these.',
+            'subtitle' => 'Planned material qty per project. PO and Issue warn (non-blocking) when they exceed these.',
             'select'   => 'p.name AS project_name, i.name AS item_name, i.default_unit AS unit, (t.estimated_qty * t.estimated_rate) AS amount',
             'joins'    => [['projects p', 'p.id = t.project_id'], ['items i', 'i.id = t.item_id']],
             'order'    => 'p.name ASC, i.name ASC',
@@ -27,7 +29,9 @@ class EstimatesController extends MasterController
                 ['key' => 'estimated_rate', 'label' => 'Est. rate', 'type' => 'money'],
                 ['key' => 'amount', 'label' => 'Est. amount', 'type' => 'money'],
                 ['key' => 'ordered_qty', 'label' => 'Ordered (PO)', 'type' => 'qty'],
-                ['key' => 'variance_qty', 'label' => 'Remaining', 'type' => 'qty'],
+                ['key' => 'issued_qty', 'label' => 'Issued', 'type' => 'qty'],
+                ['key' => 'remaining_issue_qty', 'label' => 'Left vs issue', 'type' => 'qty'],
+                ['key' => 'variance_qty', 'label' => 'Left vs order', 'type' => 'qty'],
                 ['key' => 'notes', 'label' => 'Notes'],
             ],
             'fields' => [
@@ -56,23 +60,6 @@ class EstimatesController extends MasterController
 
     protected function afterRows(array $rows): array
     {
-        $ordered = [];
-        $q       = db_connect()->query(
-            "SELECT po.project_id, pi.item_id, SUM(pi.ordered_qty) AS q
-             FROM po_items pi INNER JOIN purchase_orders po ON po.id = pi.po_id
-             WHERE po.status <> 'CANCELLED' AND po.project_id IS NOT NULL
-             GROUP BY po.project_id, pi.item_id"
-        );
-        foreach ($q->getResult() as $r) {
-            $ordered[$r->project_id . '|' . $r->item_id] = (float) $r->q;
-        }
-        foreach ($rows as &$row) {
-            $o                = $ordered[$row['project_id'] . '|' . $row['item_id']] ?? 0.0;
-            $row['ordered_qty']  = $o;
-            $row['variance_qty'] = (float) $row['estimated_qty'] - $o;
-        }
-        unset($row);
-
-        return $rows;
+        return (new ProjectEstimateService())->enrichEstimateRows($rows);
     }
 }

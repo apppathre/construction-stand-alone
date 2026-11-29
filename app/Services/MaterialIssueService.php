@@ -69,8 +69,33 @@ class MaterialIssueService extends VoucherService
             && ! $this->db->table('contractors')->where('id', $header['issued_to_contractor_id'])->countAllResults()) {
             return 'Contractor not found.';
         }
+        if (! empty($header['project_id'])
+            && ! $this->db->table('projects')->where('id', $header['project_id'])->countAllResults()) {
+            return 'Project not found.';
+        }
 
         return null;
+    }
+
+    protected function prepareLines(array $header, array $lines): array
+    {
+        if (empty($header['project_id'])) {
+            $locPid = (new ProjectEstimateService($this->db))->projectIdForLocation((int) ($header['location_id'] ?? 0));
+            if ($locPid > 0) {
+                $header['project_id'] = $locPid;
+            }
+        }
+
+        return [$header, $lines];
+    }
+
+    protected function afterSave(int $id, array $header, array $lines, bool $isNew): array
+    {
+        return (new ProjectEstimateService($this->db))->issueHints(
+            (int) ($header['project_id'] ?? 0),
+            $lines,
+            $id
+        );
     }
 
     protected function postedStatus(): string

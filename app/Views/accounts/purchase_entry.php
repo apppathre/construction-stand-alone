@@ -31,7 +31,12 @@
             <td>₹ <?= number_format((float) $r['total_amount'], 2) ?></td>
             <td><span class="ui-kit-badge"><?= esc($r['status']) ?></span></td>
             <?php if (! empty($canWrite) && ($r['status'] ?? '') === 'DRAFT'): ?>
-            <td><button type="button" class="btn btn-lite btn-sm" data-edit="<?= (int) $r['id'] ?>"><i class="bi bi-pencil"></i></button></td>
+            <td>
+              <button type="button" class="btn btn-lite btn-sm" data-edit="<?= (int) $r['id'] ?>"><i class="bi bi-pencil"></i></button>
+              <button type="button" class="btn btn-ghost btn-sm" data-cancel="<?= (int) $r['id'] ?>" title="Delete draft">×</button>
+            </td>
+            <?php elseif (! empty($canWrite) && ($r['status'] ?? '') === 'POSTED'): ?>
+            <td><button type="button" class="btn btn-ghost btn-sm" data-cancel="<?= (int) $r['id'] ?>">Cancel</button></td>
             <?php elseif (! empty($canWrite)): ?><td></td><?php endif; ?>
           </tr>
         <?php endforeach; ?>
@@ -206,6 +211,17 @@
   }
   form.addEventListener('submit', function(e){ e.preventDefault(); submit(false); });
   document.getElementById('pe-post')?.addEventListener('click', function(){ submit(true); });
+
+  document.querySelectorAll('[data-cancel]').forEach(function(b){
+    b.addEventListener('click', async function(){
+      if (!confirm('Cancel this Purchase Entry? Money posting will be reversed.')) return;
+      var fd = new FormData();
+      fd.set('id', b.getAttribute('data-cancel'));
+      var res = await apiPost(<?= json_encode(site_url('purchaseEntry/cancel')) ?>, fd);
+      toast(res.message || '', !!res.ok);
+      if (res.ok) location.reload();
+    });
+  });
 })();
 </script>
 <?= $this->endSection() ?>

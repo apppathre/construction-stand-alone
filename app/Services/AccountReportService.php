@@ -22,13 +22,24 @@ class AccountReportService
         return $this->db->tableExists(Books::MONEY_TABLE) && $this->db->tableExists(Books::LEDGER_TABLE);
     }
 
+    /** Human label for labour/contractor source on payment vouchers. */
+    public static function sourceLabel(?string $sourceDocType): string
+    {
+        return match (strtoupper(trim((string) $sourceDocType))) {
+            'CP' => 'Contractor bill',
+            'LW' => 'Labour wage',
+            'TL' => 'Temporary labour',
+            default => '',
+        };
+    }
+
     public function dayBook(string $from, string $to): array
     {
         if (! $this->ready()) {
             return ['ok' => false, 'message' => 'Books not installed.'];
         }
         $rows = $this->db->table(Books::MONEY_TABLE . ' e')
-            ->select('e.*, l.name AS ledger_name, l.code AS ledger_code, v.voucher_no')
+            ->select('e.*, l.name AS ledger_name, l.code AS ledger_code, v.voucher_no, v.narration AS voucher_narration, v.source_doc_type, v.source_doc_id')
             ->join(Books::LEDGER_TABLE . ' l', 'l.id = e.ledger_id', 'left')
             ->join(Books::VOUCHER_TABLE . ' v', 'v.id = e.voucher_id', 'left')
             ->where('e.status', Books::LOG_ACTIVE)
@@ -39,7 +50,49 @@ class AccountReportService
             ->orderBy('e.id')
             ->get()->getResultArray();
 
-        return ['ok' => true, 'from' => $from, 'to' => $to, 'rows' => $rows];
+        foreach ($rows as &$r) {
+            $r['source_label'] = self::sourceLabel($r['source_doc_type'] ?? null);
+        }
+        unset($r);
+
+        // Tally-style: group lines under each voucher.
+        $vouchers = [];
+        foreach ($rows as $r) {
+            $vid = (int) ($r['voucher_id'] ?? 0);
+            $key = $vid > 0 ? (string) $vid : ('row-' . ($r['id'] ?? uniqid('', true)));
+            if (! isset($vouchers[$key])) {
+                $srcType = (string) ($r['source_doc_type'] ?? '');
+                $vouchers[$key] = [
+                    'voucher_id'      => $vid,
+                    'entry_on'        => (string) ($r['entry_on'] ?? ''),
+                    'voucher_no'      => (string) ($r['voucher_no'] ?? ''),
+                    'voucher_type'    => (string) ($r['voucher_type'] ?? ''),
+                    'source_doc_type' => $srcType,
+                    'source_doc_id'   => (int) ($r['source_doc_id'] ?? 0),
+                    'source_label'    => self::sourceLabel($srcType),
+                    'narration'       => (string) ($r['voucher_narration'] ?? $r['narration'] ?? ''),
+                    'lines'           => [],
+                    'dr_total'        => 0.0,
+                    'cr_total'        => 0.0,
+                ];
+            }
+            $amt = (float) ($r['amount'] ?? 0);
+            $side = (string) ($r['side'] ?? '');
+            if ($side === Books::SIDE_DR) {
+                $vouchers[$key]['dr_total'] = round($vouchers[$key]['dr_total'] + $amt, 2);
+            } else {
+                $vouchers[$key]['cr_total'] = round($vouchers[$key]['cr_total'] + $amt, 2);
+            }
+            $vouchers[$key]['lines'][] = $r;
+        }
+
+        return [
+            'ok'       => true,
+            'from'     => $from,
+            'to'       => $to,
+            'rows'     => $rows,
+            'vouchers' => array_values($vouchers),
+        ];
     }
 
     public function ledgerStatement(int $ledgerId, string $from, string $to): array
@@ -168,7 +221,183 @@ class AccountReportService
             ];
         }
 
-        return ['ok' => true, 'as_of' => $asOf, 'rows' => $rows, 'debit' => round($dr, 2), 'credit' => round($cr, 2)];
+        $drTot = round($dr, 2);
+        $crTot = round($cr, 2);
+
+        return [
+            'ok'         => true,
+            'as_of'      => $asOf,
+            'rows'       => $rows,
+            'debit'      => $drTot,
+            'credit'     => $crTot,
+            'difference' => round($drTot - $crTot, 2),
+        ];
+    }
+
+    /** Cash / bank day book with running balance for one (or all) cash/bank ledger(s). */
+    public function cashBankBook(string $from, string $to, int $ledgerId = 0): array
+    {
+        if (! $this->ready()) {
+            return ['ok' => false, 'message' => 'Books not installed.'];
+        }
+        $ledgers = $this->db->table(Books::LEDGER_TABLE)
+            ->where('is_active', 1)
+            ->where('is_cash_bank', 1)
+            ->orderBy('name')
+            ->get()->getResultArray();
+        if ($ledgerId > 0) {
+            $ledgers = array_values(array_filter($ledgers, static fn ($l) => (int) $l['id'] === $ledgerId));
+        }
+        if ($ledgers === []) {
+            return ['ok' => true, 'from' => $from, 'to' => $to, 'ledger_id' => $ledgerId, 'rows' => [], 'opening' => 0, 'closing' => 0];
+        }
+
+        $allRows = [];
+        $opening = 0.0;
+        $closing = 0.0;
+        foreach ($ledgers as $l) {
+            $lid = (int) $l['id'];
+            $open = $this->balanceBefore($lid, $from);
+            $opening += $open;
+            $stmt = $this->ledgerStatement($lid, $from, $to);
+            foreach ($stmt['rows'] ?? [] as $r) {
+                $allRows[] = array_merge($r, [
+                    'ledger_id'   => $lid,
+                    'ledger_name' => (string) ($l['name'] ?? ''),
+                    'ledger_code' => (string) ($l['code'] ?? ''),
+                ]);
+            }
+            $closing += (float) ($stmt['closing'] ?? $open);
+        }
+        usort($allRows, static function ($a, $b) {
+            $c = strcmp((string) ($a['date'] ?? ''), (string) ($b['date'] ?? ''));
+            if ($c !== 0) {
+                return $c;
+            }
+
+            return strcmp((string) ($a['voucher_no'] ?? ''), (string) ($b['voucher_no'] ?? ''));
+        });
+        // Recompute running across sorted rows when multiple cash/bank ledgers selected.
+        if (count($ledgers) === 1) {
+            // balances already per-ledger from statement
+        } else {
+            $run = $opening;
+            foreach ($allRows as &$r) {
+                $run = round($run + (float) ($r['debit'] ?? 0) - (float) ($r['credit'] ?? 0), 2);
+                $r['balance'] = $run;
+            }
+            unset($r);
+            $closing = $run;
+        }
+
+        return [
+            'ok'        => true,
+            'from'      => $from,
+            'to'        => $to,
+            'ledger_id' => $ledgerId,
+            'opening'   => round($opening, 2),
+            'closing'   => round($closing, 2),
+            'rows'      => $allRows,
+            'ledgers'   => $ledgers,
+        ];
+    }
+
+    /** Vendor ledgers with credit outstanding (we owe) as of date. */
+    public function creditorsOutstanding(string $asOf): array
+    {
+        return $this->partyOutstanding($asOf, 'vendor', true);
+    }
+
+    /** Customer ledgers with debit outstanding (they owe) as of date. */
+    public function debtorsOutstanding(string $asOf): array
+    {
+        return $this->partyOutstanding($asOf, 'customer', false);
+    }
+
+    /**
+     * @param 'vendor'|'customer' $partyType
+     * @param bool                $creditMeansOwed when true, outstanding = credit balance (creditors)
+     */
+    private function partyOutstanding(string $asOf, string $partyType, bool $creditMeansOwed): array
+    {
+        if (! $this->ready()) {
+            return ['ok' => false, 'message' => 'Books not installed.'];
+        }
+        $rows = [];
+        $total = 0.0;
+        $q = $this->db->table(Books::LEDGER_TABLE)->where('is_active', 1);
+        if ($this->db->fieldExists('party_type', Books::LEDGER_TABLE)) {
+            $q->where('party_type', $partyType);
+        } else {
+            $q->where('group_name', $partyType === 'vendor' ? 'Sundry Creditors' : 'Sundry Debtors');
+        }
+        foreach ($q->orderBy('name')->get()->getResultArray() as $l) {
+            $bal = $this->balanceAsOf((int) $l['id'], $asOf);
+            // Dr−Cr: creditor PE credits → negative bal; debtor sale debits → positive bal
+            $out = $creditMeansOwed ? ($bal < 0 ? abs($bal) : 0.0) : ($bal > 0 ? $bal : 0.0);
+            if ($out < 0.009) {
+                continue;
+            }
+            $total += $out;
+            $rows[] = [
+                'id'          => (int) $l['id'],
+                'code'        => $l['code'],
+                'name'        => $l['name'],
+                'party_id'    => (int) ($l['party_id'] ?? 0),
+                'outstanding' => round($out, 2),
+                'balance'     => round($bal, 2),
+            ];
+        }
+
+        return [
+            'ok'    => true,
+            'as_of' => $asOf,
+            'rows'  => $rows,
+            'total' => round($total, 2),
+        ];
+    }
+
+    public function paymentRegister(string $from, string $to): array
+    {
+        return $this->moneyRegister('payment', $from, $to);
+    }
+
+    public function receiptRegister(string $from, string $to): array
+    {
+        return $this->moneyRegister('receipt', $from, $to);
+    }
+
+    private function moneyRegister(string $kind, string $from, string $to): array
+    {
+        if (! $this->ready() || ! $this->db->tableExists(Books::VOUCHER_TABLE)) {
+            return ['ok' => false, 'message' => 'Books not installed.'];
+        }
+        $rows = $this->db->table(Books::VOUCHER_TABLE . ' v')
+            ->select('v.*, pl.name AS party_name, cl.name AS cash_name')
+            ->join(Books::LEDGER_TABLE . ' pl', 'pl.id = v.party_ledger_id', 'left')
+            ->join(Books::LEDGER_TABLE . ' cl', 'cl.id = v.cash_ledger_id', 'left')
+            ->where('v.voucher_type', $kind)
+            ->where('v.status !=', 'cancelled')
+            ->where('v.voucher_date >=', $from)
+            ->where('v.voucher_date <=', $to)
+            ->orderBy('v.voucher_date')
+            ->orderBy('v.id')
+            ->get()->getResultArray();
+        $total = 0.0;
+        foreach ($rows as &$r) {
+            $total += (float) ($r['total_amount'] ?? 0);
+            $r['source_label'] = self::sourceLabel($r['source_doc_type'] ?? null);
+        }
+        unset($r);
+
+        return [
+            'ok'    => true,
+            'from'  => $from,
+            'to'    => $to,
+            'kind'  => $kind,
+            'rows'  => $rows,
+            'total' => round($total, 2),
+        ];
     }
 
     private function balanceBefore(int $ledgerId, string $from): float

@@ -119,10 +119,20 @@ class StockLedgerController extends BaseController
     private function movementTypes(): array
     {
         return [
-            StockMovementService::GRN_IN, StockMovementService::PURCHASE_RETURN_OUT,
-            StockMovementService::TRANSFER_OUT, StockMovementService::TRANSFER_IN, StockMovementService::TRANSFER_CANCEL,
-            StockMovementService::ISSUE_OUT, StockMovementService::RETURN_IN, StockMovementService::RETURN_OUT,
+            StockMovementService::GRN_IN,
+            StockMovementService::PURCHASE_RETURN_OUT,
+            StockMovementService::TRANSFER_OUT,
+            StockMovementService::TRANSFER_IN,
+            StockMovementService::TRANSFER_CANCEL,
+            StockMovementService::ISSUE_OUT,
+            StockMovementService::RETURN_IN,
+            StockMovementService::RETURN_OUT,
             StockMovementService::SALE_OUT,
+            StockMovementService::SALE_RETURN_IN,
+            StockMovementService::JOURNAL_OUT,
+            StockMovementService::JOURNAL_IN,
+            StockMovementService::PHYSICAL_OUT,
+            StockMovementService::PHYSICAL_IN,
         ];
     }
 }

@@ -119,6 +119,33 @@ $toDef     = $filters['to'] ?? date('Y-m-d');
                    readonly aria-label="Date range" title="Date range (dd-mm-yyyy)" placeholder="dd-mm-yyyy — dd-mm-yyyy">
             <input type="hidden" id="v-f-from" value="<?= esc($fromDef) ?>">
             <input type="hidden" id="v-f-to" value="<?= esc($toDef) ?>">
+            <?php
+            $listFilterKeys = $listFilterKeys ?? [];
+            if (in_array('project_id', $listFilterKeys, true)):
+            ?>
+                <select id="v-f-project" class="v-input" aria-label="Project">
+                    <option value="">Project: All</option>
+                    <?php foreach ($filterProjects ?? [] as $id => $label): ?>
+                        <option value="<?= (int) $id ?>"><?= esc($label) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endif; ?>
+            <?php if (in_array('vendor_id', $listFilterKeys, true)): ?>
+                <select id="v-f-vendor" class="v-input" aria-label="Vendor">
+                    <option value="">Vendor: All</option>
+                    <?php foreach ($filterVendors ?? [] as $id => $label): ?>
+                        <option value="<?= (int) $id ?>"><?= esc($label) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endif; ?>
+            <?php if (in_array('location_id', $listFilterKeys, true)): ?>
+                <select id="v-f-location" class="v-input" aria-label="Site">
+                    <option value="">Site: All</option>
+                    <?php foreach ($filterLocations ?? [] as $lid => $ln): ?>
+                        <option value="<?= (int) $lid ?>"><?= esc($ln) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endif; ?>
             <input type="search" id="v-f-q" class="v-input" placeholder="Document no." aria-label="Search document no">
             <button type="button" class="btn-gold" id="v-f-get"><i class="bi bi-search"></i> Get</button>
         </div>
@@ -159,5 +186,5 @@ window.VOUCHER = <?= json_encode($js + [
 ], $jsonFlags) ?>;
 </script>
 <script src="<?= base_url('assets/js/attach.js') ?>?v=3"></script>
-<script src="<?= base_url('assets/js/voucher.js') ?>?v=6"></script>
+<script src="<?= base_url('assets/js/voucher.js') ?>?v=7"></script>
 <?= $this->endSection() ?>

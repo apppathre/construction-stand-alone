@@ -85,6 +85,13 @@ class PurchaseOrderService extends VoucherService
 
     protected function prepareLines(array $header, array $lines): array
     {
+        // Soft-fill project from deliver-to location when blank.
+        if (empty($header['project_id'])) {
+            $locPid = (new ProjectEstimateService($this->db))->projectIdForLocation((int) ($header['target_location_id'] ?? 0));
+            if ($locPid > 0) {
+                $header['project_id'] = $locPid;
+            }
+        }
         $total = 0.0;
         foreach ($lines as &$line) {
             $net            = (float) $line['ordered_qty'] * (float) $line['unit_rate'];
@@ -111,61 +118,7 @@ class PurchaseOrderService extends VoucherService
      */
     public function estimateHints(int $projectId, array $lines, ?int $excludePoId = null): array
     {
-        if ($projectId <= 0) {
-            return [];
-        }
-        $est = [];
-        foreach ($this->db->table('project_estimates')->where('project_id', $projectId)->get()->getResult() as $e) {
-            $est[(int) $e->item_id] = ($est[(int) $e->item_id] ?? 0) + (float) $e->estimated_qty;
-        }
-        if ($est === []) {
-            return [];
-        }
-
-        $thisQty = [];
-        $names   = [];
-        foreach ($lines as $line) {
-            $iid           = (int) $line['item_id'];
-            $thisQty[$iid] = ($thisQty[$iid] ?? 0) + (float) $line['ordered_qty'];
-        }
-        foreach ($this->db->table('items')->select('id, name')->whereIn('id', array_keys($thisQty))->get()->getResult() as $i) {
-            $names[(int) $i->id] = (string) $i->name;
-        }
-
-        $other = [];
-        $b     = $this->db->table('po_items pi')
-            ->select('pi.item_id, SUM(pi.ordered_qty) AS q')
-            ->join('purchase_orders po', 'po.id = pi.po_id')
-            ->where('po.project_id', $projectId)
-            ->where('po.status !=', 'CANCELLED')
-            ->groupBy('pi.item_id');
-        if ($excludePoId) {
-            $b->where('po.id !=', $excludePoId);
-        }
-        foreach ($b->get()->getResult() as $r) {
-            $other[(int) $r->item_id] = (float) $r->q;
-        }
-
-        $warnings = [];
-        foreach ($thisQty as $iid => $qty) {
-            $name = $names[$iid] ?? ('Item #' . $iid);
-            if (! isset($est[$iid])) {
-                $warnings[] = $name . ' is not in the project estimate.';
-                continue;
-            }
-            $total = $qty + ($other[$iid] ?? 0);
-            if ($total > $est[$iid] + 0.0004) {
-                $warnings[] = sprintf(
-                    '%s: ordered %s exceeds estimate %s by %s.',
-                    $name,
-                    $this->n($total),
-                    $this->n($est[$iid]),
-                    $this->n($total - $est[$iid])
-                );
-            }
-        }
-
-        return $warnings;
+        return (new ProjectEstimateService($this->db))->orderHints($projectId, $lines, $excludePoId);
     }
 
     protected function onCancel(int $id, array $header, int $userId): void
@@ -212,8 +165,4 @@ class PurchaseOrderService extends VoucherService
             ->orderBy('po.id', 'desc')->get()->getResultArray();
     }
 
-    private function n(float $n): string
-    {
-        return rtrim(rtrim(number_format($n, 3, '.', ''), '0'), '.') ?: '0';
-    }
 }

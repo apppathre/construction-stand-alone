@@ -45,6 +45,18 @@ abstract class VoucherController extends BaseController
             'to'   => date('Y-m-d'),
         ];
 
+        $headerNames = array_column($ui['headerFields'] ?? [], 'name');
+        $listFilterKeys = [];
+        if (in_array('project_id', $headerNames, true)) {
+            $listFilterKeys[] = 'project_id';
+        }
+        if (in_array('vendor_id', $headerNames, true)) {
+            $listFilterKeys[] = 'vendor_id';
+        }
+        if (count(array_intersect($headerNames, ['location_id', 'target_location_id', 'from_location_id'])) > 0) {
+            $listFilterKeys[] = 'location_id';
+        }
+
         return $this->page('inventory/voucher', [
             'subtitle'   => $ui['subtitle'] ?? null,
             'ui'         => $ui,
@@ -54,12 +66,23 @@ abstract class VoucherController extends BaseController
             'canWrite'   => $this->can(self::ACL_WRITE),
             'canApprove' => $this->can(self::ACL_APPROVE),
             'items'      => $this->itemsCatalog(),
+            'listFilterKeys' => $listFilterKeys,
+            'filterProjects' => in_array('project_id', $listFilterKeys, true)
+                ? $this->crud->options('projects', "CONCAT(code, ' — ', name)", [], 'code ASC')
+                : [],
+            'filterVendors' => in_array('vendor_id', $listFilterKeys, true)
+                ? $this->crud->options('vendors', 'name', ['is_active' => 1], 'name ASC')
+                : [],
+            'filterLocations' => in_array('location_id', $listFilterKeys, true)
+                ? (new SiteContextService())->allowedSites($this->userId())
+                : [],
             'js'         => [
                 'base'        => site_url($this->acl['controller']),
                 'docType'     => $service->docType(),
                 'singular'    => $ui['singular'],
                 'lineColumns' => $ui['lineColumns'],
-                'headerNames' => array_column($ui['headerFields'], 'name'),
+                'headerNames' => $headerNames,
+                'listFilterKeys' => $listFilterKeys,
                 'editable'    => $ui['editable'] ?? ['DRAFT'],
                 'onhandField' => $ui['onhandField'] ?? null,
                 'linked'      => $ui['linked'] ?? null,

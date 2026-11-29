@@ -6,10 +6,14 @@ use CodeIgniter\Database\BaseConnection;
 use Config\Books;
 
 /**
- * Payment history for contractor bills (CP) and labour wages (LW) → acc_vouchers + ledger_entries.
+ * Payment history for contractor bills (CP), labour wages (LW), and temporary labour (TL)
+ * → acc_vouchers + ledger_entries.
  */
 class LaborPaymentService
 {
+    /** @var list<string> */
+    public const SOURCE_TYPES = ['CP', 'LW', 'TL'];
+
     private BaseConnection $db;
     private BooksPostingService $books;
     private NumberSeriesService $numbers;
@@ -38,7 +42,7 @@ class LaborPaymentService
         $date   = (string) ($in['pay_date'] ?? date('Y-m-d'));
         $src    = strtoupper((string) ($in['source_type'] ?? ''));
         $srcId  = (int) ($in['source_id'] ?? 0);
-        if ($amount <= 0 || $cashId <= 0 || $party <= 0 || $srcId <= 0 || ! in_array($src, ['CP', 'LW'], true)) {
+        if ($amount <= 0 || $cashId <= 0 || $party <= 0 || $srcId <= 0 || ! in_array($src, self::SOURCE_TYPES, true)) {
             return ['ok' => false, 'message' => 'Payment needs amount, cash ledger, party ledger and source.'];
         }
         if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {

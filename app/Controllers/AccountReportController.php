@@ -34,6 +34,31 @@ class AccountReportController extends BaseController
         return $this->show('trialBalance', 'Trial balance');
     }
 
+    public function cashBankBook()
+    {
+        return $this->show('cashBankBook', 'Cash / Bank book');
+    }
+
+    public function creditorsOutstanding()
+    {
+        return $this->show('creditorsOutstanding', 'Creditors outstanding');
+    }
+
+    public function debtorsOutstanding()
+    {
+        return $this->show('debtorsOutstanding', 'Debtors outstanding');
+    }
+
+    public function paymentRegister()
+    {
+        return $this->show('paymentRegister', 'Payment register');
+    }
+
+    public function receiptRegister()
+    {
+        return $this->show('receiptRegister', 'Receipt register');
+    }
+
     private function show(string $report, string $title)
     {
         if ($deny = $this->guard(self::ACL_VIEW)) {
@@ -46,7 +71,6 @@ class AccountReportController extends BaseController
         );
         $from = $range['from'];
         $to   = $range['to'];
-        // If user sent only one bound, keep it and fill the other from FY.
         if ($this->request->getGet('from') && ! $this->request->getGet('to')) {
             $from = (string) $this->request->getGet('from');
             $to   = $range['to'];
@@ -71,26 +95,39 @@ class AccountReportController extends BaseController
             $data = $svc->balanceSheet($asOf);
         } elseif ($report === 'trialBalance') {
             $data = $svc->trialBalance($asOf);
+        } elseif ($report === 'cashBankBook') {
+            $data = $svc->cashBankBook($from, $to, $ledgerId);
+        } elseif ($report === 'creditorsOutstanding') {
+            $data = $svc->creditorsOutstanding($asOf);
+        } elseif ($report === 'debtorsOutstanding') {
+            $data = $svc->debtorsOutstanding($asOf);
+        } elseif ($report === 'paymentRegister') {
+            $data = $svc->paymentRegister($from, $to);
+        } elseif ($report === 'receiptRegister') {
+            $data = $svc->receiptRegister($from, $to);
         }
 
         $org = (new OrgSpecService())->all();
         $fy  = $range['fy'];
+        $moneySvc = new AccountMoneyService();
+        $cashBank = $moneySvc->ledgerOptions(true);
 
         return $this->page('accounts/report', [
-            'title'    => $title,
-            'subtitle' => $fy
+            'title'     => $title,
+            'subtitle'  => $fy
                 ? ('FY ' . $fy['name'] . ' · money log only')
                 : 'Reads the single money log only.',
-            'icon'     => 'bi-graph-up',
-            'report'   => $report,
-            'from'     => $from,
-            'to'       => $to,
-            'as_of'    => $asOf,
-            'ledger_id'=> $ledgerId,
-            'ledgers'  => (new AccountMoneyService())->ledgerOptions(),
-            'data'     => $data,
-            'org_name' => $org['org_name'] ?? ($org['company_name'] ?? 'Organisation'),
-            'fy'       => $fy,
+            'icon'      => 'bi-graph-up',
+            'report'    => $report,
+            'from'      => $from,
+            'to'        => $to,
+            'as_of'     => $asOf,
+            'ledger_id' => $ledgerId,
+            'ledgers'   => $moneySvc->ledgerOptions(),
+            'cash_bank' => $cashBank,
+            'data'      => $data,
+            'org_name'  => $org['org_name'] ?? ($org['company_name'] ?? 'Organisation'),
+            'fy'        => $fy,
         ]);
     }
 }

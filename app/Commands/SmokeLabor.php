@@ -2,25 +2,28 @@
 
 namespace App\Commands;
 
+use App\Services\AccountReportService;
 use App\Services\LaborKhataService;
 use App\Services\LaborPaymentService;
 use App\Services\LabourWageService;
+use App\Services\TemporaryLabourPayService;
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
+use Config\Books;
 
-/** construction:smoke-labor — schema + muster/khata smoke (rolls back drafts). */
+/** construction:smoke-labor — schema + muster/khata + temporary labour Day Book smoke. */
 class SmokeLabor extends BaseCommand
 {
     protected $group       = 'Construction';
     protected $name        = 'construction:smoke-labor';
-    protected $description = 'Smoke-test labor khata/muster/wage wiring (transaction rolled back).';
+    protected $description = 'Smoke-test labor khata/muster/wage + temporary labour Day Book labels.';
 
     public function run(array $params)
     {
         $db   = db_connect();
         $fail = 0;
-        $ok   = static function (string $label, bool $pass) use (&$fail): void {
-            CLI::write(($pass ? '[OK] ' : '[FAIL] ') . $label, $pass ? 'green' : 'red');
+        $ok   = static function (string $label, bool $pass, string $detail = '') use (&$fail): void {
+            CLI::write(($pass ? '[OK] ' : '[FAIL] ') . $label . ($detail !== '' ? ' — ' . $detail : ''), $pass ? 'green' : 'red');
             if (! $pass) {
                 $fail++;
             }
@@ -28,17 +31,21 @@ class SmokeLabor extends BaseCommand
 
         foreach ([
             'labourers', 'labour_attendance', 'labour_wage_payments',
-            'labour_wage_payment_lines', 'labour_payment_entries',
+            'labour_wage_payment_lines', 'labour_payment_entries', 'temporary_labour_pays',
         ] as $t) {
             $ok($t, $db->tableExists($t));
         }
         $ok('work_progress_logs.amount', $db->fieldExists('amount', 'work_progress_logs'));
         $ok('WAGE ledger', $db->table('ledgers')->where('code', 'WAGE')->countAllResults() > 0);
         $ok('LW format', $db->table('transaction_formats')->where('type_code', 'LW')->countAllResults() > 0);
+        $ok('TL format', $db->table('transaction_formats')->where('type_code', 'TL')->countAllResults() > 0);
         $ok('PV format', $db->table('transaction_formats')->where('type_code', 'PV')->countAllResults() > 0);
-        foreach (['laborKhata', 'labourers', 'labourMuster', 'labourWages'] as $m) {
+        foreach (['laborKhata', 'labourers', 'labourMuster', 'labourWages', 'temporaryLabourPay'] as $m) {
             $ok('menu ' . $m, $db->table('menu_main')->where('menu_key', $m)->countAllResults() > 0);
         }
+        $ok('sourceLabel TL', AccountReportService::sourceLabel('TL') === 'Temporary labour');
+        $ok('sourceLabel CP', AccountReportService::sourceLabel('CP') === 'Contractor bill');
+        $ok('sourceLabel LW', AccountReportService::sourceLabel('LW') === 'Labour wage');
 
         $khata = new LaborKhataService($db);
         $list  = $khata->listLogs([]);
@@ -62,8 +69,8 @@ class SmokeLabor extends BaseCommand
         CLI::write('  cashLedgerId=' . $cash);
 
         // Isolated workflow with cleanup (hard delete smoke rows)
-        $tag = 'SmokeLab' . time();
-        $lid = $draftId = 0;
+        $tag = 'SMOKE-TL-' . date('ymdHis');
+        $lid = $draftId = $tlId = 0;
         try {
             $now = date('Y-m-d H:i:s');
             $db->table('labourers')->insert([
@@ -116,11 +123,64 @@ class SmokeLabor extends BaseCommand
             $ok('weekly period 7 days', count($p['dates']) === 7);
             $p2 = $period->resolvePeriod(date('Y-m-d'), 'every_2_days');
             $ok('2-day period', count($p2['dates']) === 2);
+
+            // —— Temporary labour pay → Day Book label ——
+            $tlSvc = new TemporaryLabourPayService($db);
+            $tlRes = $tlSvc->saveAndPost([
+                'pay_date'       => date('Y-m-d'),
+                'project_id'     => $pid,
+                'person_name'    => $tag . ' Casual',
+                'work_note'      => $tag,
+                'amount'         => 150.00,
+                'cash_ledger_id' => $cash,
+            ], 1);
+            $ok('TL save+post', ! empty($tlRes['ok']), (string) ($tlRes['message'] ?? ''));
+            $tlId = (int) ($tlRes['id'] ?? 0);
+            $tlAcc = (int) ($tlRes['acc_voucher_id'] ?? 0);
+            $ok('TL acc_voucher', $tlAcc > 0);
+            if ($tlAcc > 0) {
+                $lines = $db->table(Books::MONEY_TABLE)
+                    ->where(['voucher_id' => $tlAcc, 'status' => Books::LOG_ACTIVE])
+                    ->get()->getResultArray();
+                $dr = $cr = 0.0;
+                foreach ($lines as $ln) {
+                    if (($ln['side'] ?? '') === Books::SIDE_DR) {
+                        $dr += (float) $ln['amount'];
+                    } else {
+                        $cr += (float) $ln['amount'];
+                    }
+                }
+                $ok('TL money balanced', abs($dr - $cr) < 0.01 && abs($dr - 150) < 0.01, "Dr {$dr} Cr {$cr}");
+                $v = $db->table(Books::VOUCHER_TABLE)->where('id', $tlAcc)->get()->getRowArray();
+                $ok('TL source_doc_type', ($v['source_doc_type'] ?? '') === 'TL');
+            }
+            $today = date('Y-m-d');
+            $dbook = (new AccountReportService($db))->dayBook($today, $today);
+            $foundTl = false;
+            foreach ($dbook['vouchers'] ?? [] as $g) {
+                if (($g['source_doc_type'] ?? '') === 'TL' && ($g['source_label'] ?? '') === 'Temporary labour') {
+                    $foundTl = true;
+                    break;
+                }
+            }
+            $ok('Day Book TL label', $foundTl);
+            $preg = (new AccountReportService($db))->paymentRegister($today, $today);
+            $foundReg = false;
+            foreach ($preg['rows'] ?? [] as $r) {
+                if (($r['source_doc_type'] ?? '') === 'TL' && ($r['source_label'] ?? '') === 'Temporary labour') {
+                    $foundReg = true;
+                    break;
+                }
+            }
+            $ok('Payment register TL label', $foundReg);
         } catch (\Throwable $e) {
             $ok('workflow: ' . $e->getMessage(), false);
         }
 
         // Cleanup smoke artifacts (do not leave drafts/attendance)
+        if ($tlId > 0) {
+            (new TemporaryLabourPayService($db))->cancel($tlId, 1);
+        }
         if ($draftId > 0) {
             $db->table('labour_wage_payment_lines')->where('payment_id', $draftId)->delete();
             $db->table('labour_wage_payments')->where('id', $draftId)->delete();

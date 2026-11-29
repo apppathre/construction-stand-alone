@@ -338,6 +338,66 @@ class PurchaseEntryService
         ]);
     }
 
+    /**
+     * Cancel a posted PE: cancel money log + mark PE CANCELLED (GRN stock unchanged).
+     *
+     * @return array{ok:bool,message:string}
+     */
+    public function cancel(int $id, int $userId): array
+    {
+        if (! $this->ready() || $id <= 0) {
+            return ['ok' => false, 'message' => 'Purchase Entry not found.'];
+        }
+        $pe = $this->db->table('purchase_entries')->where('id', $id)->get()->getRowArray();
+        if (! $pe) {
+            return ['ok' => false, 'message' => 'Purchase Entry not found.'];
+        }
+        $status = (string) ($pe['status'] ?? '');
+        if ($status === 'CANCELLED') {
+            return ['ok' => false, 'message' => 'Already cancelled.'];
+        }
+        if ($status === 'DRAFT') {
+            $this->db->table('purchase_entry_items')->where('pe_id', $id)->delete();
+            $this->db->table('purchase_entries')->where('id', $id)->delete();
+
+            return ['ok' => true, 'message' => 'Draft Purchase Entry deleted.'];
+        }
+        if ($status !== 'POSTED') {
+            return ['ok' => false, 'message' => 'Only posted or draft entries can be cancelled.'];
+        }
+
+        $this->db->transBegin();
+        try {
+            $accId = (int) ($pe['acc_voucher_id'] ?? 0);
+            if ($accId > 0) {
+                $this->books->cancelMoneyForVoucher($accId);
+                if ($this->db->tableExists(Books::VOUCHER_TABLE)) {
+                    $this->db->table(Books::VOUCHER_TABLE)->where('id', $accId)->update([
+                        'status'     => 'cancelled',
+                        'updated_at' => date('Y-m-d H:i:s'),
+                    ]);
+                }
+            }
+            $this->db->table('purchase_entries')->where('id', $id)->update([
+                'status'     => 'CANCELLED',
+                'updated_at' => date('Y-m-d H:i:s'),
+            ]);
+            $this->db->transCommit();
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+
+            return ['ok' => false, 'message' => $e->getMessage()];
+        }
+
+        return ['ok' => true, 'message' => 'Purchase Entry ' . ($pe['pe_number'] ?? $id) . ' cancelled.'];
+    }
+
+    /** Public for Payment outstanding hint / smoke. */
+    public function vendorLedgerId(int $vendorId): int
+    {
+        return $this->ensureVendorLedger($vendorId);
+    }
+
     private function systemLedgerId(string $code): int
     {
         $row = $this->db->table(Books::LEDGER_TABLE)->where('code', $code)->get()->getRow();

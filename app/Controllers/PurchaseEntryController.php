@@ -72,4 +72,14 @@ class PurchaseEntryController extends BaseController
 
         return ($res['ok'] ?? false) ? $this->jsonOk($res) : $this->jsonFail($res['message'] ?? 'Failed', 422);
     }
+
+    public function cancel()
+    {
+        if ($deny = $this->guard(self::ACL_WRITE, true)) {
+            return $deny;
+        }
+        $res = (new PurchaseEntryService())->cancel((int) $this->request->getPost('id'), $this->userId());
+
+        return ($res['ok'] ?? false) ? $this->jsonOk($res) : $this->jsonFail($res['message'] ?? 'Failed', 422);
+    }
 }

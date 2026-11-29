@@ -37,6 +37,7 @@ class TransactionMaster
             'WO'    => 'Work Order',
             'CP'    => 'Contractor Bill',
             'LW'    => 'Labour Wage',
+            'TL'    => 'Temporary Labour',
         ];
     }
 

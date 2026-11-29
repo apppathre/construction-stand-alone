@@ -370,6 +370,8 @@ abstract class VoucherService
                     $extra = [];
                     if ($this->crud->hasColumn($this->headerTable, 'approved_by')) {
                         $extra['approved_by'] = $userId ?: null;
+                    }
+                    if ($this->crud->hasColumn($this->headerTable, 'approved_at')) {
                         $extra['approved_at'] = $now;
                     }
                     $this->setStatus($id, 'APPROVED', $extra);

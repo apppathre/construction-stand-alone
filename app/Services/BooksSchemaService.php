@@ -316,6 +316,12 @@ class BooksSchemaService
             $this->forge->createTable('stock_journals', true);
             $this->note('Created table stock_journals');
         }
+        if ($this->db->tableExists('stock_journals') && ! $this->db->fieldExists('approved_at', 'stock_journals')) {
+            $this->forge->addColumn('stock_journals', [
+                'approved_at' => ['type' => 'DATETIME', 'null' => true, 'after' => 'approved_by'],
+            ]);
+            $this->note('Added stock_journals.approved_at');
+        }
         if (! $this->db->tableExists('stock_journal_items')) {
             $this->forge->addField([
                 'id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'auto_increment' => true],

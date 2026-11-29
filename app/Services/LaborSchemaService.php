@@ -38,7 +38,9 @@ class LaborSchemaService
         $this->ensureApprovalOnAttendance();
         $this->ensureWagePayments();
         $this->ensurePaymentEntries();
+        $this->ensureTemporaryLabourPays();
         $this->ensureUserContractorLink();
+        $this->ensureProjectIndexes();
         $this->seedFormats();
         $this->seedWageExpenseLedger();
     }
@@ -212,6 +214,7 @@ class LaborSchemaService
             ]);
             $this->forge->addKey('id', true);
             $this->forge->addUniqueKey('pay_no');
+            $this->forge->addKey('project_id');
             $this->forge->createTable('labour_wage_payments', true);
             $this->note('Created table labour_wage_payments');
         }
@@ -256,6 +259,63 @@ class LaborSchemaService
         $this->note('Created table labour_payment_entries');
     }
 
+    private function ensureTemporaryLabourPays(): void
+    {
+        if ($this->db->tableExists('temporary_labour_pays')) {
+            return;
+        }
+        $this->forge->addField([
+            'id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'auto_increment' => true],
+            'pay_no' => ['type' => 'VARCHAR', 'constraint' => 40],
+            'pay_date' => ['type' => 'DATE'],
+            'project_id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => true],
+            'person_name' => ['type' => 'VARCHAR', 'constraint' => 120],
+            'work_note' => ['type' => 'VARCHAR', 'constraint' => 500, 'null' => true],
+            'amount' => ['type' => 'DECIMAL', 'constraint' => '14,2', 'default' => 0],
+            'cash_ledger_id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => true],
+            'acc_voucher_id' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => true],
+            'status' => ['type' => 'VARCHAR', 'constraint' => 20, 'default' => 'POSTED'],
+            'created_by' => ['type' => 'INT', 'constraint' => 11, 'unsigned' => true, 'null' => true],
+            'created_at' => ['type' => 'DATETIME', 'null' => true],
+            'updated_at' => ['type' => 'DATETIME', 'null' => true],
+        ]);
+        $this->forge->addKey('id', true);
+        $this->forge->addUniqueKey('pay_no');
+        $this->forge->addKey('pay_date');
+        $this->forge->addKey('project_id');
+        $this->forge->createTable('temporary_labour_pays', true);
+        $this->note('Created table temporary_labour_pays');
+    }
+
+    /** project_id filters on labor lists / project expense. */
+    private function ensureProjectIndexes(): void
+    {
+        $map = [
+            'work_progress_logs'    => 'idx_wpl_project',
+            'temporary_labour_pays' => 'idx_tl_project',
+            'labour_wage_payments'  => 'idx_lwp_project',
+        ];
+        foreach ($map as $table => $keyName) {
+            if (! $this->db->tableExists($table) || ! $this->db->fieldExists('project_id', $table)) {
+                continue;
+            }
+            $hasNamed = $this->db->query(
+                'SHOW INDEX FROM `' . $table . '` WHERE Key_name = ' . $this->db->escape($keyName)
+            )->getNumRows();
+            if ($hasNamed > 0) {
+                continue;
+            }
+            $hasLeading = $this->db->query(
+                "SHOW INDEX FROM `{$table}` WHERE Column_name = 'project_id' AND Seq_in_index = 1"
+            )->getNumRows();
+            if ($hasLeading > 0) {
+                continue;
+            }
+            $this->db->query("ALTER TABLE `{$table}` ADD INDEX `{$keyName}` (project_id)");
+            $this->note("Added {$table}.{$keyName}");
+        }
+    }
+
     private function ensureUserContractorLink(): void
     {
         if (! $this->db->tableExists('users')) {
@@ -280,6 +340,7 @@ class LaborSchemaService
         }
         foreach ([
             ['type_code' => 'LW', 'prefix' => 'LW-', 'next_number' => 1, 'pad_length' => 4],
+            ['type_code' => 'TL', 'prefix' => 'TL-', 'next_number' => 1, 'pad_length' => 4],
         ] as $fmt) {
             if ($this->db->table('transaction_formats')->where('type_code', $fmt['type_code'])->countAllResults() > 0) {
                 continue;

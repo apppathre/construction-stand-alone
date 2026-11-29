@@ -3,10 +3,27 @@
 namespace App\Controllers;
 
 use App\Services\AccountMoneyService;
+use App\Services\BooksPostingService;
 use App\Services\OrgSpecService;
 
 class AccountVoucherController extends BaseController
 {
+    /** Party ledger outstanding for Payment hint (Dr−Cr; credit balance = we owe). */
+    public function partyBalance()
+    {
+        if ($deny = $this->guard(self::ACL_VIEW, true)) {
+            return $deny;
+        }
+        $ledgerId = (int) ($this->request->getGet('ledger_id') ?: 0);
+        if ($ledgerId <= 0) {
+            return $this->jsonFail('ledger_id required', 422);
+        }
+        $asOf = $this->request->getGet('as_of') ? (string) $this->request->getGet('as_of') : null;
+        $bal  = (new BooksPostingService())->ledgerBalance($ledgerId, $asOf);
+
+        return $this->jsonOk(['balance' => $bal, 'ledger_id' => $ledgerId]);
+    }
+
     public function index(string $kind = 'receipt')
     {
         if ($deny = $this->guard(self::ACL_VIEW)) {
